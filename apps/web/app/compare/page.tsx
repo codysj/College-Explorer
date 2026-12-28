@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 
-import { ComparisonWorkspace } from "@/components/compare/comparison-workspace";
-
-export const metadata: Metadata = {
-  title: "Compare Schools",
-  description: "Compare selected schools side by side.",
-};
+export const metadata: Metadata = { title: "Compare" };
 
 export default function ComparePage() {
-  return <ComparisonWorkspace />;
+  return (
+    <div className="wrap py-8 md:py-12">
+      <h1>Compare</h1>
+    </div>
+  );
 }

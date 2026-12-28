@@ -26,4 +26,5 @@ class HealthResponse(ApiModel):
 class ReadyResponse(ApiModel):
     status: Literal["ready"]
     database: Literal["ok"]
+    data_version: str
     timestamp: datetime

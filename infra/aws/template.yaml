@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  College Exploration API on AWS Lambda: the apps/api container image behind a public function
+  College Explorer API on AWS Lambda: the apps/api container image behind a public function
   URL, with log retention and an account-wide cost alert. Runbook: docs/deployment.md.
 
 Parameters:
@@ -9,19 +9,21 @@ Parameters:
     Type: String
     NoEcho: true
     Description: Neon connection string, postgresql+psycopg://...?sslmode=require
-  RedisUrl:
-    Type: String
-    NoEcho: true
-    Default: ""
-    Description: Upstash rediss:// URL. Empty disables caching and rate limiting (both fail open).
   CorsOrigins:
     Type: String
-    Description: Comma-separated frontend origins, e.g. https://college-exploration.vercel.app
+    Description: Comma-separated frontend origins, e.g. https://college-explorer.vercel.app
   AnalyticsApiToken:
     Type: String
     NoEcho: true
     Default: ""
     Description: Token for /analytics/summary. Empty keeps that endpoint closed in production.
+  AnalyticsSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: >
+      Random string that keys the daily visitor hash. Every Lambda container must share it, or
+      one visitor is counted once per container.
   BudgetEmail:
     Type: String
     Description: Address that receives the monthly cost alert.
@@ -36,7 +38,6 @@ Parameters:
       cannot reserve any (Lambda keeps 100 unreserved), and that quota already caps the function.
 
 Conditions:
-  HasRedis: !Not [!Equals [!Ref RedisUrl, ""]]
   CapConcurrency: !Not [!Equals [!Ref ReservedConcurrency, "0"]]
 
 Resources:
@@ -55,10 +56,9 @@ Resources:
         Variables:
           APP_ENV: production
           DATABASE_URL: !Ref DatabaseUrl
-          REDIS_URL: !Ref RedisUrl
-          REDIS_ENABLED: !If [HasRedis, "true", "false"]
           CORS_ORIGINS: !Ref CorsOrigins
           ANALYTICS_API_TOKEN: !Ref AnalyticsApiToken
+          ANALYTICS_SECRET: !Ref AnalyticsSecret
       # SAM adds the resource policy a public URL needs (InvokeFunctionUrl and InvokeFunction).
       # CORS is left to FastAPI's middleware; setting it here too would duplicate the headers.
       FunctionUrlConfig:

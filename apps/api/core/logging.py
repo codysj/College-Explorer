@@ -65,6 +65,9 @@ def configure_logging() -> None:
                     "formatter": "json",
                 }
             },
+            # Uvicorn's own access log prints query strings, which hold what students type.
+            # main.py writes one line per request without them.
+            "loggers": {"uvicorn.access": {"handlers": [], "propagate": False}},
             "root": {
                 "handlers": ["console"],
                 "level": "INFO",

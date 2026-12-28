@@ -1,16 +1,13 @@
-import Link from "next/link";
-
-import { EmptyState } from "@/components/ui/empty-state";
+import { SchoolSearch } from "@/components/school-search";
+import { LinkButton } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-5 py-12">
-      <EmptyState
-        title="Page not found"
-        description="That page does not exist. Start from school search instead."
-        action={<Link href="/search">Explore schools</Link>}
-        headingLevel="h1"
-      />
-    </main>
+    <div className="wrap max-w-2xl py-12 md:py-20">
+      <h1>We can’t find that page</h1>
+      <p className="mt-3 text-ink-soft">The link may be old, or the college may not be one we cover. Try its name instead.</p>
+      <SchoolSearch className="mt-6" />
+      <LinkButton href="/explore" className="mt-6">Explore all colleges</LinkButton>
+    </div>
   );
 }

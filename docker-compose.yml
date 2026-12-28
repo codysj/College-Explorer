@@ -3,28 +3,22 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: college-exploration-api
+    container_name: college-explorer-api
     restart: unless-stopped
     environment:
       APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-college}:${POSTGRES_PASSWORD:-college}@postgres:5432/${POSTGRES_DB:-college_exploration}
-      REDIS_URL: redis://redis:6379/0
-      REDIS_ENABLED: ${REDIS_ENABLED:-true}
-      CACHE_KEY_VERSION: ${CACHE_KEY_VERSION:-v1}
-      CACHE_SEARCH_TTL_SECONDS: ${CACHE_SEARCH_TTL_SECONDS:-300}
-      CACHE_PROFILE_TTL_SECONDS: ${CACHE_PROFILE_TTL_SECONDS:-3600}
-      CACHE_RANKING_TTL_SECONDS: ${CACHE_RANKING_TTL_SECONDS:-300}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-college}:${POSTGRES_PASSWORD:-college}@postgres:5432/${POSTGRES_DB:-college_explorer}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      ANALYTICS_API_TOKEN: ${ANALYTICS_API_TOKEN:-}
+      ANALYTICS_SECRET: ${ANALYTICS_SECRET:-}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-    # Migrate, load the 92-school snapshot on first start only, then serve. A fresh clone
+    # Migrate, load the committed corpus if this version is not loaded, then serve. A fresh clone
     # needs nothing beyond `docker compose up --build`.
-    command: ["sh", "-c", "alembic upgrade head && python scripts/seed_database.py --if-empty && python scripts/refresh_embeddings.py && uvicorn main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "-c", "alembic upgrade head && python scripts/seed_database.py --if-empty && uvicorn main:app --host 0.0.0.0 --port 8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
       interval: 10s
@@ -37,10 +31,11 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
-    container_name: college-exploration-web
+    container_name: college-explorer-web
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      # Pages rendered on the server reach the API over the Compose network, browsers over the host.
+      API_INTERNAL_URL: http://api:8000
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:
@@ -55,11 +50,11 @@ services:
       retries: 10
 
   postgres:
-    image: pgvector/pgvector:pg16
+    image: postgres:16
     container_name: college-exploration-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-college_exploration}
+      POSTGRES_DB: ${POSTGRES_DB:-college_explorer}
       POSTGRES_USER: ${POSTGRES_USER:-college}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-college}
     # Bound to loopback: the dev password is public in this file.
@@ -68,24 +63,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-college} -d ${POSTGRES_DB:-college_exploration}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-  redis:
-    image: redis:7
-    container_name: college-exploration-redis
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-college} -d ${POSTGRES_DB:-college_explorer}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
   postgres_data:
-  redis_data:

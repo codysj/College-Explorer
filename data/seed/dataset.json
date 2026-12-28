@@ -1,0 +1,19 @@
+{
+  "version": "scorecard-2026.1",
+  "refreshed_at": "2026-12-28T04:29:51+00:00",
+  "reporting_years": {
+    "admissions": "Admission rate and test policy: College Scorecard 2024 data year",
+    "test_scores": "College Scorecard 2023 data year, enrolled students who submitted scores",
+    "cost": "College Scorecard 2024 data year",
+    "completion": "College Scorecard 2024 data year",
+    "students": "College Scorecard 2024 data year",
+    "first_generation": "College Scorecard latest release (no year-by-year series)",
+    "earnings": "College Scorecard 2022 data year, ten years after students first enrolled",
+    "debt": "College Scorecard 2024 data year, federal loans of students who graduated",
+    "programs": "College Scorecard latest field-of-study release, four years after finishing",
+    "student_faculty_ratio": "IPEDS 2024",
+    "housing": "IPEDS 2023",
+    "athletics": "Equity in Athletics 2021",
+    "average_grant": "IPEDS 2021, first-year students who received a grant"
+  }
+}

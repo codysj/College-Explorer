@@ -1,36 +1,19 @@
 "use client";
 
-import { AlertCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { startTransition } from "react";
 
-import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/ui/states";
 
-export default function Error({
-  error,
-  reset,
-}: Readonly<{
-  error: Error & { digest?: string };
-  reset: () => void;
-}>) {
+export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+  const router = useRouter();
+  // reset() alone renders the same failed server response again, so ask for a new one first.
+  const retry = () => startTransition(() => { router.refresh(); reset(); });
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-5 py-12">
-      <div className="rounded-lg border border-border bg-white p-8 shadow-soft">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-warning text-warning-foreground">
-          <AlertCircle className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-normal text-foreground">
-          Something interrupted the page.
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          This page hit an unexpected problem. Trying again usually fixes it; your saved
-          schools and preferences are stored in this browser and are not affected.
-        </p>
-        {error.digest ? (
-          <p className="mt-3 text-xs text-muted-foreground">Digest: {error.digest}</p>
-        ) : null}
-        <Button className="mt-6" onClick={reset}>
-          Try again
-        </Button>
-      </div>
-    </main>
+    <div className="wrap max-w-2xl py-12 md:py-20">
+      <ErrorState as="h1" title="This page didn’t load" onRetry={retry}>
+        Something went wrong on our side. Your list and answers are safe on this device.
+      </ErrorState>
+    </div>
   );
 }

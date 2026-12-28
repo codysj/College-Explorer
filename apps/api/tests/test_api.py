@@ -1,0 +1,136 @@
+"""The HTTP surface: shapes, errors, headers, and what is written to the log."""
+
+import json
+import logging
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+
+from api.deps import get_db
+from core import rate_limit
+from main import MAX_BODY_BYTES, app
+
+HARVARD = 166027
+CODE = {"X-Sync-Code": "0" * 26}
+
+
+@pytest.fixture
+def broken_database():
+    """The database goes away after startup."""
+    class Down:
+        def __getattr__(self, name):
+            def fail(*args, **kwargs):
+                raise OperationalError("SELECT 1", {}, ConnectionError("refused"))
+            return fail
+
+    app.dependency_overrides[get_db] = lambda: Down()
+    yield
+    app.dependency_overrides.clear()
+
+
+def error_of(response) -> tuple[int, str]:
+    body = response.json()
+    assert set(body) == {"error"} and set(body["error"]) == {"code", "message"}
+    assert body["error"]["message"]
+    return response.status_code, body["error"]["code"]
+
+
+def test_search_returns_a_personal_ranked_page(client: TestClient) -> None:
+    student = {"home_state": "OH", "home_zip3": "432", "income": "30-48k", "major": "nursing", "sat": 1080}
+    body = client.post("/search", json={"student": student, "page_size": 3, "include_points": True}).json()
+    assert body["ranking_version"] == "v2.0" and body["data_version"]
+    assert len(body["results"]) == 3 and body["total"] == 1573 and len(body["points"]) > 1500
+    first = body["results"][0]
+    assert first["fit"]["reasons"] and first["cost"]["basis"] == "income" and first["major"]["slug"] == "nursing"
+
+
+@pytest.mark.parametrize("school", ["id", "similar"])
+def test_reference_routes_are_cacheable_and_personal_ones_are_not(client: TestClient, school: str) -> None:
+    for path in ("/meta", "/schools", "/schools/suggest?q=mit", f"/schools/{HARVARD}", f"/schools/{HARVARD}/similar"):
+        response = client.get(path)
+        assert response.status_code == 200 and response.headers["cache-control"] == "public, max-age=3600", path
+    assert client.post("/search", json={}).headers["cache-control"] == "no-store"
+    assert client.get("/search/interpret?q=nursing").headers["cache-control"] == "no-store"
+
+
+def test_every_profile_can_be_built(client: TestClient) -> None:
+    index = client.get("/schools").json()
+    assert len(index) == 1573 and len({row["slug"] for row in index}) == 1573
+    for row in index[::40]:
+        assert client.get(f"/schools/{row['school_id']}").json()["slug"] == row["slug"]
+
+
+def test_responses_are_compressed_and_carry_security_headers(client: TestClient) -> None:
+    response = client.get("/schools", headers={"Accept-Encoding": "gzip"})
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.headers["x-content-type-options"] == "nosniff" and len(response.headers["x-request-id"]) == 32
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "options", "expected"),
+    [
+        ("GET", "/nope", {}, (404, "http_404")),
+        ("GET", "/schools/1", {}, (404, "http_404")),
+        ("GET", "/schools/1/similar", {}, (404, "http_404")),
+        ("PATCH", "/search", {}, (405, "http_405")),
+        ("GET", "/schools/abc", {}, (422, "validation_error")),
+        ("GET", f"/schools/{HARVARD}/similar?variant=nicer", {}, (422, "validation_error")),
+        ("GET", "/search/interpret?q=" + "a" * 201, {}, (422, "validation_error")),
+        ("POST", "/search", {"content": "{"}, (422, "validation_error")),
+        ("POST", "/search", {"json": {"student": {"sat": 3000}}}, (422, "validation_error")),
+        ("POST", "/search", {"json": {"filters": {"colour": "red"}}}, (422, "validation_error")),
+        ("POST", "/search", {"content": b" " * (MAX_BODY_BYTES + 1)}, (413, "http_413")),
+        ("GET", "/workspace", {}, (422, "validation_error")),
+        ("GET", "/workspace", {"headers": {"X-Sync-Code": "short"}}, (422, "validation_error")),
+        ("POST", "/workspace", {"json": {"data": {"n": "x" * 70_000}, "base_version": 0}}, (413, "http_413")),
+        ("POST", "/workspace", {"content": '{"data": {"n": NaN}, "base_version": 0}'}, (422, "validation_error")),
+        ("POST", "/workspace", {"json": {"data": {"n": "\0"}, "base_version": 0}}, (422, "validation_error")),
+        ("POST", "/analytics/events", {"json": {"event": "typed_something"}}, (422, "validation_error")),
+    ],
+)
+def test_every_error_has_the_same_shape(client: TestClient, broken_database, method, path, options, expected) -> None:
+    assert error_of(client.request(method, path, **options)) == expected
+
+
+def test_validation_message_names_the_field(client: TestClient) -> None:
+    message = client.post("/search", json={"student": {"sat": 3000}}).json()["error"]["message"]
+    assert message.startswith("student.sat: ")
+
+
+def test_search_outlives_the_database_and_sync_says_it_is_down(client: TestClient, broken_database) -> None:
+    assert client.post("/search", json={}).status_code == 200
+    assert client.get("/health").status_code == 200
+    for call in (client.get("/ready"), client.get("/workspace", headers=CODE), client.post("/analytics/events", json={"event": "visit"})):
+        assert error_of(call) == (503, "http_503")
+
+
+def test_a_bug_returns_a_plain_500_with_a_request_id(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("api.routes.schools.search", lambda *args: 1 / 0)
+    response = client.post("/search", json={})
+    assert error_of(response) == (500, "internal_server_error")
+    assert "division" not in response.text and response.headers["x-request-id"]
+
+
+def test_too_many_requests_say_when_to_return(client: TestClient, broken_database) -> None:
+    for _ in range(60):
+        client.post("/analytics/events", json={"event": "visit"})
+    response = client.post("/analytics/events", json={"event": "visit"})
+    assert error_of(response) == (429, "http_429") and int(response.headers["retry-after"]) > 0
+    rate_limit._counters.clear()
+
+
+def test_logs_hold_one_line_per_request_and_nothing_a_student_typed(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        client.get("/search/interpret?q=zebra+studies")
+        client.get("/schools/suggest?q=zebra")
+        client.post("/search", json={"student": {"income": "0-30k", "sat": 4321}, "filters": {"name": "zebra"}})
+        client.get("/workspace", headers={"X-Sync-Code": "zebra"})
+    access = [record for record in caplog.records if record.name == "access"]
+    assert [(r.method, r.route, r.status) for r in access] == [
+        ("GET", "/search/interpret", 200), ("GET", "/schools/suggest", 200), ("POST", "/search", 422), ("GET", "/workspace", 422),
+    ]
+    assert all(r.duration_ms >= 0 and r.request_id for r in access)
+    ours = [record for record in caplog.records if not record.name.startswith("httpx")]
+    written = json.dumps([{k: str(v) for k, v in vars(record).items()} for record in ours])
+    assert "zebra" not in written and "4321" not in written and "0-30k" not in written

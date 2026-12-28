@@ -1,42 +1,30 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
-import { SchoolProfilePage } from "@/components/schools/school-profile";
-import { getSchoolProfile } from "@/lib/schools";
+import { ApiError, getSchool } from "@/lib/api";
+import { schoolIdFromParam } from "@/lib/format";
 
-type SchoolPageProps = {
-  params: Promise<{
-    id: string;
-  }>;
-};
+type Props = { params: Promise<{ id: string }> };
 
-export async function generateMetadata({ params }: SchoolPageProps): Promise<Metadata> {
-  const { id } = await params;
-  const schoolId = Number(id);
-
-  if (!Number.isInteger(schoolId) || schoolId <= 0) {
-    return {
-      title: "School Profile",
-      description: "Explore a structured school profile.",
-    };
-  }
-
-  try {
-    const profile = await getSchoolProfile(schoolId);
-    return {
-      title: profile.name,
-      description: `${profile.name} profile, fit summary, academics, cost, outcomes, and campus life.`,
-    };
-  } catch {
-    return {
-      title: "School Profile",
-      description: "Explore a structured school profile.",
-    };
-  }
+async function load({ params }: Props) {
+  const id = schoolIdFromParam((await params).id);
+  if (id === null) notFound();
+  return getSchool(id).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  });
 }
 
-export default async function SchoolPage({ params }: SchoolPageProps) {
-  const { id } = await params;
-  const schoolId = Number(id);
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  return { title: (await load(props)).name };
+}
 
-  return <SchoolProfilePage schoolId={Number.isInteger(schoolId) && schoolId > 0 ? schoolId : 0} />;
+export default async function SchoolPage(props: Props) {
+  const school = await load(props);
+  return (
+    <div className="wrap py-8 md:py-12">
+      <h1>{school.name}</h1>
+      <p className="mt-2 text-ink-soft">{school.city}, {school.state}</p>
+    </div>
+  );
 }

@@ -2,85 +2,281 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Values, contrast ratios, and usage rules: docs/design.md */
 :root {
-  --background: 42 40% 97%;
-  --foreground: 222 32% 14%;
-  --muted: 210 24% 93%;
-  --muted-foreground: 217 14% 42%;
-  --border: 214 20% 84%;
-  --primary: 185 77% 27%;
-  --primary-foreground: 0 0% 100%;
-  --accent: 18 84% 56%;
-  --accent-foreground: 0 0% 100%;
-  --warning: 45 96% 88%;
-  --warning-foreground: 37 56% 20%;
+  color-scheme: light;
+  --paper: #ffffff;
+  --wash: #f4f5f8;
+  --ink: #14161f;
+  --ink-soft: #565b6e;
+  --rule: #dde0e8;
+  --line: #868ca1;
+  --pen: #2438d6;
+  --pen-tint: #eceefd;
+  --on-pen: #ffffff;
+  --marker: #ffe65c;
+  --on-marker: #14161f;
+  --likely: #17693f;
+  --likely-tint: #dff2e6;
+  --target: #3a587c;
+  --target-tint: #e3ebf5;
+  --reach: #b0361f;
+  --reach-tint: #fde7e1;
 }
 
-* {
-  box-sizing: border-box;
+/* Screen only, so a page printed from dark mode comes out black on white. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #11131a;
+    --wash: #191c26;
+    --ink: #eceef5;
+    --ink-soft: #a3a9bd;
+    --rule: #2c3040;
+    --line: #6c7389;
+    --pen: #93a1ff;
+    --pen-tint: #20264a;
+    --on-pen: #11131a;
+    --marker: #f5d547;
+    --likely: #74d3a0;
+    --likely-tint: #143122;
+    --target: #a6c1e3;
+    --target-tint: #1e2c40;
+    --reach: #ff9f8c;
+    --reach-tint: #40201a;
+  }
 }
 
-html {
-  min-height: 100%;
-  background: hsl(var(--background));
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 5rem;
+    /* Room for the phone tab bar, so it never covers a focused control. */
+    scroll-padding-bottom: 5rem;
+  }
+
+  body {
+    @apply bg-paper font-sans text-base text-ink antialiased;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold;
+    text-wrap: balance;
+  }
+
+  h1 {
+    @apply text-3xl md:text-4xl;
+    letter-spacing: -0.025em;
+  }
+
+  h2 {
+    @apply text-2xl;
+    letter-spacing: -0.02em;
+  }
+
+  h3 {
+    @apply text-lg font-semibold;
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  a,
+  label,
+  summary,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pen);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--marker);
+    color: var(--on-marker);
+  }
+
+  /* Phones only: hiding a desktop scrollbar would shift the page sideways. */
+  @media (max-width: 639px) {
+    html:has(dialog:modal) {
+      overflow: hidden;
+    }
+  }
+
+  /* Browsers without the Popover API would print every definition into the text. */
+  @supports not selector(:popover-open) {
+    [popover] {
+      display: none;
+    }
+  }
 }
 
-body {
-  min-height: 100%;
-  margin: 0;
-  color: hsl(var(--foreground));
-  background:
-    linear-gradient(180deg, rgb(239 248 247 / 0.88) 0%, rgb(251 248 241 / 0.96) 42%, hsl(var(--background)) 100%);
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  font-synthesis-weight: none;
-  text-rendering: optimizeLegibility;
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8;
+  }
+
+  /* A highlighter stroke. One per view: docs/design.md. */
+  .mark {
+    padding: 0 0.12em;
+    margin: 0 -0.12em;
+    color: var(--on-marker);
+    /* A degree off level, like a stroke made by hand. */
+    background: linear-gradient(178.8deg, transparent 15%, var(--marker) 16% 90%, transparent 91%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .link {
+    @apply text-pen underline decoration-1 underline-offset-[3px] hover:decoration-2;
+  }
+
+  /* Unpublished data, and a zero-coverage segment in the fit mark. */
+  .hatch {
+    background: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 4px);
+  }
+
+  .range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 44px;
+    width: 100%;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--pen) var(--fill), var(--rule) var(--fill));
+  }
+
+  .range::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--pen) var(--fill), var(--rule) var(--fill));
+  }
+
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 22px;
+    width: 22px;
+    margin-top: -9px;
+    border-radius: 50%;
+    border: 2px solid var(--pen);
+    background: var(--paper);
+  }
+
+  .range::-moz-range-thumb {
+    box-sizing: border-box;
+    height: 22px;
+    width: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--pen);
+    background: var(--paper);
+  }
+
+  .range:active::-webkit-slider-thumb {
+    background: var(--pen);
+  }
+
+  /* Dialogs: a sheet from the bottom on phones, a centered panel from 640px. */
+  .sheet {
+    transform: translateY(24px);
+    opacity: 0;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+  }
+
+  .sheet[open] {
+    transform: none;
+    opacity: 1;
+  }
+
+  .sheet::backdrop {
+    background: rgb(10 11 16 / 0.5);
+  }
+
+  .pop {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @starting-style {
+    .sheet[open] {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+
+    .pop {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-::selection {
-  color: hsl(var(--primary-foreground));
-  background: hsl(var(--primary));
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {
+  @page {
+    margin: 16mm;
+  }
+
   body {
-    background: #ffffff;
+    font-size: 11pt;
   }
 
-  .no-print {
-    display: none !important;
-  }
-
-  .decision-report {
+  .wrap {
     max-width: none;
     padding: 0;
   }
 
-  .decision-report article {
-    border: 0;
-    box-shadow: none;
+  /* Bars and band colors carry meaning, so keep them on paper. */
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
-}
 
-/* One visible keyboard focus style for every control. Several inputs use Tailwind's
-   outline-none for their resting look, so this has to win over it. */
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-summary:focus-visible {
-  outline: 2px solid hsl(var(--primary)) !important;
-  outline-offset: 2px;
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  tr,
+  li {
+    break-inside: avoid;
+  }
 }

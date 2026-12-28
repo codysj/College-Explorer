@@ -10,20 +10,16 @@ class Settings(BaseSettings):
     app_version: str = "0.3.0"
     debug: bool = False
     database_url: str = Field(
-        default="postgresql+psycopg://college:college@127.0.0.1:5432/college_exploration",
+        default="postgresql+psycopg://college:college@127.0.0.1:5432/college_explorer",
         validation_alias="DATABASE_URL",
     )
-    redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
-    redis_enabled: bool = Field(default=True, validation_alias="REDIS_ENABLED")
-    cache_key_version: str = Field(default="v1", validation_alias="CACHE_KEY_VERSION")
-    cache_search_ttl_seconds: int = Field(default=300, validation_alias="CACHE_SEARCH_TTL_SECONDS")
-    cache_profile_ttl_seconds: int = Field(default=3600, validation_alias="CACHE_PROFILE_TTL_SECONDS")
-    cache_ranking_ttl_seconds: int = Field(default=300, validation_alias="CACHE_RANKING_TTL_SECONDS")
     rate_limit_enabled: bool = Field(default=True, validation_alias="RATE_LIMIT_ENABLED")
     rate_limit_requests: int = Field(default=60, ge=1, validation_alias="RATE_LIMIT_REQUESTS")
     rate_limit_window_seconds: int = Field(default=60, ge=1, validation_alias="RATE_LIMIT_WINDOW_SECONDS")
     # Required to serve /analytics/summary outside development; see core/rate_limit.py.
     analytics_api_token: str = Field(default="", validation_alias="ANALYTICS_API_TOKEN")
+    # Keys the daily visitor hash. Empty means a random one per process; see services/analytics.py.
+    analytics_secret: str = Field(default="", validation_alias="ANALYTICS_SECRET")
     cors_origins: str = Field(
         default="http://localhost:3000,http://127.0.0.1:3000",
         validation_alias="CORS_ORIGINS",

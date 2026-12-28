@@ -1,184 +1,80 @@
 # Deployment
 
-The repository runs locally through Docker Compose and deploys publicly (V3.3) to Vercel, AWS Lambda, Neon, and Upstash. The production configuration is committed, but no public deployment has been verified yet. Check each step of the runbook below off on the first deploy.
+**Status:** the configuration below is committed and linted in CI, but no public deployment has
+been made yet. It needs three accounts that only the owner can create.
 
-## Local Environments
-
-### Service-only local development
-
-Use this path when actively editing the backend or frontend from the host machine:
-
-```powershell
-Copy-Item .env.example .env
-docker compose up -d postgres redis
-```
-
-Then start the API and frontend from separate terminals:
-
-```powershell
-.\.venv\Scripts\activate
-cd apps/api
-alembic upgrade head
-python scripts/seed_database.py --reset
-uvicorn main:app --reload
-```
-
-```powershell
-cd apps/web
-npm run dev
-```
-
-Startup order: PostgreSQL and Redis first, migrations second, seed data third, API fourth, frontend last.
-
-On Windows, point `DATABASE_URL` at `127.0.0.1` rather than `localhost`. Over `localhost` the connection goes through Docker's IPv6 port proxy, and semantic search's larger statements measured about ten times slower.
-
-### Full Docker local startup
-
-Use this path to validate container packaging:
-
-```powershell
-docker compose up --build
-```
-
-Compose starts:
-
-- `web`: Next.js standalone production server on `http://localhost:3000`.
-- `api`: FastAPI container on `http://localhost:8000`.
-- `postgres`: PostgreSQL 16 with pgvector support on port `5432`.
-- `redis`: Redis 7 on port `6379`.
-
-The API container runs Alembic migrations on startup. It does not reset or seed data automatically, because automatic destructive seed resets are unsafe for shared environments. Seed manually when needed:
-
-```powershell
-docker compose exec api python scripts/seed_database.py --reset
-```
-
-## Environment Variables
-
-| Variable | Environment | Required in production | Notes |
-| --- | --- | --- | --- |
-| `APP_ENV` | API | Yes | `production` on Lambda (set by the template). |
-| `DATABASE_URL` | API, migrations, seed script | Yes | SQLAlchemy URL: `postgresql+psycopg://...`. Use secret storage. |
-| `NEXT_PUBLIC_API_BASE_URL` | Web | Yes | Public browser-facing API URL. Read at build time. |
-| `CORS_ORIGINS` | API | Yes | Comma-separated frontend origins. Keep narrow in production. |
-| `REDIS_URL` | API | Recommended | Redis URL for caching and rate limiting. |
-| `REDIS_ENABLED` | API | No | `false` when Redis is not available. |
-| `ANALYTICS_API_TOKEN` | API | No | Without it, `/analytics/summary` is closed outside development. |
-| `CACHE_KEY_VERSION` | API | No | Bump to invalidate cache namespace. |
-| `CACHE_SEARCH_TTL_SECONDS` | API | No | Defaults to `300`. |
-| `CACHE_PROFILE_TTL_SECONDS` | API | No | Defaults to `3600`. |
-| `CACHE_RANKING_TTL_SECONDS` | API | No | Defaults to `300`. |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | Docker local | No | Local container defaults only. Do not reuse local password in production. |
-
-Secrets come from provider environment settings (Lambda, Vercel) and are never committed. `.env` and `samconfig.toml` are gitignored.
-
-## Production: Vercel + AWS Lambda + Neon + Upstash
-
-Sized to cost about nothing at demo traffic. As of 2026-09-12:
-
-| Piece | Service | What keeps it free |
+| Piece | Where | Cost at small scale |
 | --- | --- | --- |
-| Web | Vercel Hobby | Free for personal projects. |
-| API | AWS Lambda, container image, function URL | Always-free allowance: 1M requests and 400,000 GB-seconds a month. The image in ECR costs a few cents a month. |
-| PostgreSQL | Neon free plan | Scales to zero when idle. Supports pgvector. |
-| Redis (optional) | Upstash free plan | Pay-per-request with a free daily allowance. |
+| Web | Vercel Hobby | Free |
+| API | AWS Lambda, container image, public function URL | Inside the always-free allowance; a few cents a month for the stored image |
+| PostgreSQL 16 | Neon free plan | Free, sleeps when idle |
 
-Put everything in one region: AWS `us-east-1`, Neon's AWS US East 1, and Upstash `us-east-1`.
+Put everything in AWS `us-east-1` so the API and database are neighbors.
 
-Two costs to avoid on AWS: NAT gateways and public IPv4 addresses. Neither is used here, because the function reaches Neon and Upstash over the internet without a VPC.
+## 1. Database
 
-### 1. Database (Neon)
-
-1. Create a project in AWS US East 1 with Postgres 16, which matches local development.
-2. Copy the direct (non-pooled) connection string. Change the scheme to `postgresql+psycopg://` and keep `sslmode=require`. At this demo's concurrency the pooler adds nothing.
-3. Load the schema and data from your machine:
+Create a Neon project (Postgres 16) and copy the direct connection string. Change its scheme to
+`postgresql+psycopg://` and keep `sslmode=require`. Load it from your machine:
 
 ```powershell
 $env:DATABASE_URL = "postgresql+psycopg://USER:PASSWORD@HOST/neondb?sslmode=require"
 cd apps/api
 alembic upgrade head
 python scripts/seed_database.py
-python scripts/refresh_embeddings.py
 Remove-Item Env:DATABASE_URL
 ```
 
-`refresh_embeddings.py` writes the vectors that similar-school discovery reads. Semantic search needs nothing stored.
+## 2. API
 
-### 2. Redis (Upstash, optional)
-
-Create a Redis database in `us-east-1` and copy its `rediss://` URL. Without Redis the API still works: caching is off, and rate limiting fails open. In that case the Lambda concurrency limit is the only cap on abuse.
-
-### 3. API (AWS Lambda)
-
-Prerequisites:
-
-- An AWS account.
-- AWS CLI v2 and the AWS SAM CLI.
-- Docker running.
-- Deploy credentials from IAM Identity Center (`aws configure sso`) or an IAM user. Never root access keys.
+Needs the AWS CLI, the SAM CLI, Docker running, and credentials from IAM Identity Center or an
+IAM user, never the root account.
 
 ```powershell
 sam build --template-file infra/aws/template.yaml
 sam deploy --guided --resolve-image-repos
 ```
 
-The guided deploy asks for a stack name (for example `college-exploration-api`), the region, and these parameters:
-
 | Parameter | Value |
 | --- | --- |
-| `DatabaseUrl` | The Neon URL from step 1. |
-| `RedisUrl` | The Upstash URL, or empty. |
-| `CorsOrigins` | The Vercel production URL from step 4. Deploy once with a placeholder, then update. |
-| `AnalyticsApiToken` | Empty unless you want `/analytics` reachable. |
-| `BudgetEmail` | Where the cost alert goes. |
-| `MonthlyBudgetUsd` | `1` is the default. The alert covers the whole account, not only this stack. |
-| `ReservedConcurrency` | `0` on new accounts. Their 10-execution quota already caps the function, and Lambda refuses reservations there. On a 1,000-execution account, use `5`. |
+| `DatabaseUrl` | From step 1 |
+| `CorsOrigins` | The Vercel URL from step 3. Use a placeholder first, then redeploy. |
+| `AnalyticsSecret` | Any random string of 32 or more characters |
+| `AnalyticsApiToken` | A random token to open `/usage`, or empty to keep it closed |
+| `BudgetEmail`, `MonthlyBudgetUsd` | Where the cost alert goes, and at what amount |
+| `ReservedConcurrency` | `0` on new accounts: their 10-execution quota already caps the function |
 
-Allow SAM to create the image repository and save the arguments. The stack output `ApiUrl` is the public API URL.
+The stack prints `ApiUrl`. Later deploys are `sam build ...` and `sam deploy`.
 
-To redeploy after code changes, run `sam build --template-file infra/aws/template.yaml`, then `sam deploy`. Both reuse the saved arguments. Every deploy pushes a new image to the SAM-managed ECR repository, so delete old images now and then.
+The image is the same one Docker Compose runs. The AWS Lambda Web Adapter inside it starts
+uvicorn and waits for `/health`; outside Lambda it does nothing. Migrations do not run on start.
 
-How the image runs on Lambda: `apps/api/Dockerfile` copies in the AWS Lambda Web Adapter. On Lambda the adapter starts the normal `uvicorn` server and forwards function URL requests to it, and it waits on `/health` before sending traffic. Outside Lambda the adapter does nothing, so Docker Compose uses the identical image. Migrations are not run on start. Run them from your machine, as in step 1, before deploying code that needs them.
+## 3. Web
 
-### 4. Web (Vercel)
+Import the repository in Vercel with the root directory `apps/web`, set `NEXT_PUBLIC_API_BASE_URL`
+to `ApiUrl` and `NEXT_PUBLIC_SITE_URL` to the production address, and deploy. Then put that address
+into `CorsOrigins` and run `sam deploy` again. The API URL is compiled in, so changing it needs a
+new web deploy.
 
-1. Import the repository and set the root directory to `apps/web`. The Next.js defaults (`npm ci`, `npm run build`) apply.
-2. Set `NEXT_PUBLIC_API_BASE_URL` to the `ApiUrl` output; a trailing slash is fine. The value is compiled in at build time, so redeploy the web app after changing it.
-3. Put the Vercel production URL (`https://<project>.vercel.app`) into `CorsOrigins` and run `sam deploy` again. Preview deployments get other hostnames and are blocked by CORS, which is intended.
+## 4. Check
 
-### 5. Verify
+- `<ApiUrl>ready` reports the database and the data version.
+- On a phone: search, open a school, answer the questions, save two schools, compare, share a link.
+- Record the first request after 15 idle minutes (cold start) and a warm one in `performance.md`.
 
-- `curl.exe <ApiUrl>health` returns `"environment": "production"`, and `curl.exe <ApiUrl>ready` returns `"database": "ok"`.
-- Complete the journey (onboarding, search, a profile, compare, decision report) on a phone.
-- The AWS Budgets console lists the budget.
-- Leave everything idle for 10 minutes, then check that Neon reports the compute as idle. `db/session.py` already uses `NullPool` when `AWS_LAMBDA_FUNCTION_NAME` is set, so idle Lambda containers hold no connections; if the compute stays active, look for another client.
-- Measure the first request after 15 idle minutes (cold start) and a warm request. Record both numbers here; do not estimate them.
+## Refreshing the data
 
-## Production Safety Rules
+```powershell
+python apps/api/scripts/fetch_scorecard.py --check   # report only
+python apps/api/scripts/fetch_scorecard.py           # write data/seed
+python apps/api/scripts/seed_database.py             # load it, in one transaction
+```
 
-- Keep `CORS_ORIGINS` narrow; do not use wildcard CORS for production.
-- Do not commit secrets or real student data.
-- Do not reset or reseed production databases.
-- Treat missing school data as unknown, not zero.
-- Do not claim uptime, p95 latency, cache hit rate, user counts, or database reduction until measured in the deployed environment.
+Review the printed diff and the change in `data/seed` like any other change. The API reads the
+corpus at startup, so redeploy or restart it afterwards. The ranking snapshot test will fail if
+the new data moves the sample students' results; look at why before updating it.
 
-## CI
+## Rules
 
-GitHub Actions currently validates:
-
-- Frontend dependency install with `npm ci`.
-- Frontend lint with `npm run lint`.
-- Frontend typecheck with `npm run typecheck`.
-- Frontend production build with `npm run build`.
-- Playwright smoke tests with Chromium.
-- Backend dependency install and `pytest`.
-- Docker Compose syntax with `docker compose config`.
-
-Deploys are manual (`sam deploy`, Vercel's Git integration). A CI deploy job would also be the place to stamp the commit onto `/health`.
-
-## Current Limitations
-
-- No public deployment has been verified; the runbook above has not been run end to end.
-- No custom domain; the API is served from the Lambda function URL hostname.
-- No production observability beyond CloudWatch logs (14-day retention).
-- No load testing or production latency baseline exists yet.
+- Secrets live in Lambda and Vercel settings, never in the repository.
+- `CORS_ORIGINS` lists exact origins, never a wildcard.
+- Do not state uptime, latency, or usage numbers for production until they are measured there.

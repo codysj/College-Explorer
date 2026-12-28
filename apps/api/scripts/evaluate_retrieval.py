@@ -1,508 +1,171 @@
-"""Offline retrieval evaluation for semantic search (V3.6).
+"""Compare the phrase interpreter with Postgres full-text search on labelled queries.
 
-Measures semantic search against a labeled query set (data/evaluation/retrieval_queries.json)
-whose relevance is defined by explicit attribute predicates. The labels were committed before
-any retrieval change.
-
-Each configuration is a pipeline of four choices - retriever, document text, where hard
-filters apply, and how the final page is ordered. Two groups anchor the comparison:
-
-  before v1.2    the pipeline that shipped until RANKING_VERSION v1.2, rebuilt from a frozen
-                 copy of the v2.2 document format. Its numbers should reproduce
-                 data/evaluation/results-variants.md, which is the check that the copy is faithful.
-  v1.2           filter first and relevance order, with the hash embedding it retrieved by.
-  v1.3           the pipeline that ships now: v1.2 with Postgres full-text retrieval, which
-                 needs DATABASE_URL and a running database. It and the lexical fallback are
-                 compared against the real SemanticSearchService, through the real repository
-                 SQL, for every query and candidate limit; the script refuses to report if
-                 they diverge.
-
-Other retrievers are measured on the same pipeline so only the retriever varies: model2vec
-static embeddings (needs the model under data/models) and reciprocal-rank-fusion hybrids.
-
-Metrics:
-  pool recall        share of relevant schools that survive retrieval and filtering
-  retriever RP@10    precision of the pool in similarity order - the retriever alone
-  end-to-end RP@10   precision of the page a student sees, with a bootstrap 95% interval
-  mean fit           average deterministic fit score of that page
-
-RP@10 is precision at 10 normalised by min(10, relevant count) - R-precision capped at ten,
-not plain P@10, which would cap queries with few relevant schools below 1.0. That rewards pulling a whole tied group
-into the top ten, so a state name alone can win a query - read the category table with
-data/evaluation/README.md. Latency is pipeline time in this process; for the full-text arm it
-includes a round trip to the local database. Neither is API latency.
-
-The 35 development queries are the ones retrieval was tuned against, so their numbers are
-in-sample. data/evaluation/holdout_queries.json was written after v1.3 froze and is reported
-separately with --queries; nothing has been tuned on it.
-
-Usage:
-    python apps/api/scripts/evaluate_retrieval.py
-    python apps/api/scripts/evaluate_retrieval.py --candidate-limits 10 25 50 --per-query
+    python apps/api/scripts/evaluate_retrieval.py --per-query
     python apps/api/scripts/evaluate_retrieval.py --queries data/evaluation/holdout_queries.json
-"""
 
-from __future__ import annotations
+Needs DATABASE_URL for the full-text arms; school data comes from data/seed. What the numbers
+do and do not show is in data/evaluation/README.md.
+
+RP@10 is the share of relevant schools in the first ten results, out of as many as could be
+there: hits / min(10, relevant). Both arms start from the same explicit filters and break ties
+by enrollment, so they differ only in what they make of the words.
+"""
 
 import argparse
 import json
-import math
-import os
 import random
 import statistics
 import sys
-import time
 from collections import defaultdict
-from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 
-API_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(API_ROOT))
+API_DIR = Path(__file__).resolve().parents[1]
+EVALUATION_DIR = API_DIR.parents[1] / "data" / "evaluation"
+sys.path.insert(0, str(API_DIR))
 
-from ingestion.college_data import load_seed_rows  # noqa: E402
-from sqlalchemy.exc import OperationalError  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
 
-from repositories.schools import SchoolRepository  # noqa: E402
-from schemas.preferences import Preference  # noqa: E402
-from schemas.schools import SearchRequest  # noqa: E402
-from schemas.semantic_search import SemanticSearchRequest  # noqa: E402
-from services.ranking_service import RANKING_VERSION, RankingService  # noqa: E402
-from services.semantic_search import (  # noqa: E402
-    DOCUMENT_VERSION,
-    LocalHashEmbeddingProvider,
-    SemanticSearchService,
-    build_search_document,
-    join_values,
-    merged_preferences,
-    row_matches_filters,
-    tokenize,
-)
+from core.config import get_settings  # noqa: E402
+from repositories.schools import read_committed  # noqa: E402
+from schemas.search import SearchFilters, SearchRequest  # noqa: E402
+from services.corpus import FIELDS, STATE_NAMES, Corpus, School, corpus_from, normalize  # noqa: E402
+from services.interpret import interpret  # noqa: E402
+from services.search import search  # noqa: E402
 
-QUERIES_PATH = REPO_ROOT / "data" / "evaluation" / "retrieval_queries.json"
-SEED_PATH = REPO_ROOT / "data" / "seed" / "schools_seed.csv"
-DEFAULT_MODEL2VEC_PATH = REPO_ROOT / "data" / "models" / "potion-base-8M"
-TOP_K = 10
-RRF_K = 60  # The conventional reciprocal-rank-fusion constant; not tuned to this query set.
-# Each hybrid fuses the rank order of its component retrievers.
-RRF_COMPONENTS = {"rrf": ("lexical", "model2vec"), "rrf_fts": ("fts", "model2vec")}
+TOP = 10
+RESAMPLES = 10_000
+
+# The query is any of its words, ranked by how many match and how close together, which is what
+# the previous engine used. Documents travel with the query: this is an evaluation, not a server.
+FULL_TEXT = text("""
+    SELECT t.id
+    FROM unnest(CAST(:ids AS bigint[]), CAST(:documents AS text[]), CAST(:sizes AS bigint[])) AS t(id, document, size),
+         websearch_to_tsquery('english', :query) AS q
+    WHERE to_tsvector('english', t.document) @@ q
+    ORDER BY ts_rank_cd(to_tsvector('english', t.document), q, 32) DESC, t.size DESC, t.id
+    LIMIT :top
+""")
 
 
-
-def legacy_rate_text(value: object) -> str:
-    if isinstance(value, Decimal):
-        return f"{float(value):.2f}"
-    return str(value)
+def top_fields(school: School) -> list[str]:
+    shares = sorted(((-share, key) for key, share in school.program_mix.items() if share), key=lambda item: item)
+    return [key for _, key in shares[:3]]
 
 
-def legacy_document(row: dict[str, object]) -> str:
-    """Frozen copy of the v2.2 build_search_document(), kept only for the before/after comparison."""
-    costs = [
-        f"{label} {row[key]}"
-        for label, key in (
-            ("in-state tuition", "tuition_in_state"),
-            ("out-of-state tuition", "tuition_out_state"),
-            ("net price", "net_price"),
-            ("average aid", "average_aid"),
-            ("median debt", "debt_median"),
-        )
-        if row.get(key) is not None
-    ]
-    outcomes = []
-    if row.get("graduation_rate") is not None:
-        outcomes.append(f"graduation rate {legacy_rate_text(row['graduation_rate'])}")
-    if row.get("retention_rate") is not None:
-        outcomes.append(f"retention rate {legacy_rate_text(row['retention_rate'])}")
-    if row.get("median_earnings") is not None:
-        outcomes.append(f"median earnings {row['median_earnings']}")
-    if row.get("repayment_rate") is not None:
-        outcomes.append(f"repayment rate {legacy_rate_text(row['repayment_rate'])}")
-    campus = [
-        f"housing {row.get('housing_available')}",
-        f"sports {row.get('sports_division')}",
-        f"greek life {legacy_rate_text(row.get('greek_life_rate'))}",
-        f"culture tags {join_values(row.get('culture_tags'))}",
-    ]
-    fields = [
-        f"name: {row.get('name')}",
-        f"location: {row.get('city')}, {row.get('state')} {row.get('region')}",
-        f"type setting: {row.get('type')} {row.get('setting')}",
-        f"majors programs: {join_values(row.get('top_majors'))}",
-        "cost value affordability: " + ", ".join(costs),
-        "cost outcomes career value: " + ", ".join(outcomes),
-        "campus culture: " + ", ".join(value for value in campus if not value.endswith("None")),
-        f"source attributes: {row.get('source_name')} {row.get('source_year')} {row.get('data_version')} v2.2",
-    ]
-    return "\n".join(field for field in fields if field.strip())
-
-
-DOCUMENTS = {"legacy": legacy_document, "v3": lambda row: build_search_document(row).text}
-
-
-@dataclass(frozen=True)
-class Config:
-    name: str
-    retriever: str  # hash, lexical, model2vec, fts, or a key of RRF_COMPONENTS
-    document: str  # legacy or v3
-    filtering: str  # post: filter the nearest candidates; pre: filter first
-    ordering: str  # fit: fit order only; relevance: relevance first, fit breaks ties
-    production: bool = False
-
-
-CONFIGS = [
-    Config("before v1.2: hash", "hash", "legacy", "post", "fit"),
-    Config("before v1.2: lexical fallback", "lexical", "legacy", "post", "fit"),
-    Config("v1.2: hash", "hash", "v3", "pre", "relevance"),
-    Config("v1.3 production: full-text", "fts", "v3", "pre", "relevance", production=True),
-    Config("v1.3 production: lexical fallback", "lexical", "v3", "pre", "relevance", production=True),
-    Config("model2vec potion-base-8M", "model2vec", "v3", "pre", "relevance"),
-    Config("hybrid: lexical + model2vec (RRF)", "rrf", "v3", "pre", "relevance"),
-    Config("hybrid: full-text + model2vec (RRF)", "rrf_fts", "v3", "pre", "relevance"),
-]
-
-
-def cosine(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
-    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
-    return dot / norm if norm else 0.0
-
-
-class Scorer:
-    """Precomputes document text, vectors, and token sets, and scores a query per retriever."""
-
-    def __init__(self, rows: list[dict[str, object]], model2vec_path: Path | None, database_url: str | None) -> None:
-        self.provider = LocalHashEmbeddingProvider()
-        self.texts = {variant: {int(row["school_id"]): build(row) for row in rows} for variant, build in DOCUMENTS.items()}
-        self.vectors = {
-            variant: {school_id: self.provider.embed(text) for school_id, text in texts.items()}
-            for variant, texts in self.texts.items()
-        }
-        self.tokens = {
-            variant: {school_id: set(tokenize(text)) for school_id, text in texts.items()}
-            for variant, texts in self.texts.items()
-        }
-        self.unavailable: dict[str, str] = {}
-
-        self.model = None
-        if model2vec_path is None or not model2vec_path.exists():
-            self.unavailable["model2vec"] = f"no model at {model2vec_path}"
-        else:
-            # Guarantees the model loads from the local files and never reaches the network.
-            os.environ["HF_HUB_OFFLINE"] = "1"
-            from model2vec import StaticModel
-
-            self.model = StaticModel.from_pretrained(str(model2vec_path))
-            ids = sorted(self.texts["v3"])
-            self.model_index = {school_id: index for index, school_id in enumerate(ids)}
-            self.model_matrix = self.model.encode([self.texts["v3"][school_id] for school_id in ids])
-
-        # The production repository, so the full-text arm runs the SQL that ships.
-        self.fulltext: SchoolRepository | None = None
-        if not database_url:
-            self.unavailable["fts"] = "DATABASE_URL not set"
-        else:
-            from sqlalchemy import create_engine, text
-            from sqlalchemy.orm import Session
-
-            try:
-                session = Session(create_engine(database_url, connect_args={"connect_timeout": 3}))
-                session.execute(text("SELECT 1"))
-                self.fulltext = SchoolRepository(session)
-            except Exception as error:  # noqa: BLE001 - any connection failure just skips the arm
-                self.unavailable["fts"] = f"database unavailable ({type(error).__name__})"
-        for hybrid, components in RRF_COMPONENTS.items():
-            missing = [component for component in components if component in self.unavailable]
-            if missing:
-                self.unavailable[hybrid] = f"needs {', '.join(missing)}"
-
-    def score(self, retriever: str, document: str, query: str, school_ids: list[int]) -> dict[int, float]:
-        if not school_ids:
-            return {}
-        if retriever == "hash":
-            query_vector = self.provider.embed(query)
-            return {s: cosine(query_vector, self.vectors[document][s]) for s in school_ids}
-        if retriever == "lexical":
-            # Same formula and rounding as production's lexical_fallback_rows().
-            query_tokens = set(tokenize(query))
-            return {
-                s: round(len(query_tokens & self.tokens[document][s]) / max(len(query_tokens), 1), 4) for s in school_ids
-            }
-        if retriever == "model2vec":
-            query_vector = self.model.encode([query])[0]
-            matrix = self.model_matrix[[self.model_index[s] for s in school_ids]]
-            return {s: float(value) for s, value in zip(school_ids, matrix @ query_vector)}
-        if retriever == "fts":
-            # Same query text as production's _retrieve_candidates().
-            return self.fulltext.get_fulltext_scores(
-                " or ".join(tokenize(query)), {s: self.texts[document][s] for s in school_ids}
-            )
-        if retriever in RRF_COMPONENTS:
-            fused = {s: 0.0 for s in school_ids}
-            for component in RRF_COMPONENTS[retriever]:
-                component_scores = self.score(component, document, query, school_ids)
-                ordered = sorted(school_ids, key=lambda s: (-component_scores[s], s))
-                for rank, s in enumerate(ordered, start=1):
-                    fused[s] += 1.0 / (RRF_K + rank)
-            return fused
-        raise SystemExit(f"unknown retriever {retriever!r}")
-
-
-class OfflineRepository:
-    """Stands in for SchoolRepository so the real service runs without Postgres.
-
-    Filters apply in memory through row_matches_filters, the mirror of _apply_filters. Full-text
-    scoring delegates to the real repository when a database is connected; without one it
-    raises, which sends the service onto its lexical fallback. Rows are keyed by unitid rather
-    than the database serial id, so exact score ties could order differently than in the API.
-    """
-
-    def __init__(self, rows: list[dict[str, object]], fulltext: SchoolRepository | None) -> None:
-        self.rows = rows
-        self.fulltext = fulltext
-
-    def get_semantic_document_rows(self, filters: SearchRequest | None = None) -> list[dict[str, object]]:
-        return [row for row in self.rows if filters is None or row_matches_filters(row, filters)]
-
-    def get_fulltext_scores(self, tsquery_text: str, documents: dict[int, str]) -> dict[int, float]:
-        if self.fulltext is None:
-            # A database error, as a real outage would raise: the service falls back only on those.
-            raise OperationalError("full-text scoring", {}, RuntimeError("no database connected"))
-        return self.fulltext.get_fulltext_scores(tsquery_text, documents)
-
-
-def size_band(enrollment: object) -> str | None:
-    if not isinstance(enrollment, int):
-        return None
-    return "L" if enrollment >= 20000 else ("M" if enrollment >= 5000 else "S")
-
-
-def is_relevant(row: dict[str, object], rule: dict[str, object]) -> bool:
-    """Evaluate a query's relevant_if predicate. A missing value fails its check."""
+def is_relevant(school: School, predicate: dict) -> bool:
+    """Every key must hold. An unknown key is a mistake in the labels, so it raises."""
     checks = {
-        "unitid_in": lambda value: row["school_id"] in value,
-        "state_in": lambda value: row.get("state") in value,
-        "region_in": lambda value: row.get("region") in value,
-        "type": lambda value: row.get("type") == value,
-        "setting_in": lambda value: row.get("setting") in value,
-        "size_in": lambda value: size_band(row.get("enrollment")) in value,
-        "major_any": lambda value: bool(set(value) & set(row.get("top_majors") or [])),
-        "division_in": lambda value: row.get("sports_division") in value,
-        "max_net_price": lambda value: row.get("net_price") is not None and row["net_price"] <= value,
-        "max_acceptance": lambda value: row.get("acceptance_rate") is not None and row["acceptance_rate"] <= value,
-        "max_ratio": lambda value: row.get("student_faculty_ratio") is not None
-        and row["student_faculty_ratio"] <= value,
+        "id_in": lambda v: school.id in v,
+        "state_in": lambda v: school.state in v,
+        "control": lambda v: school.control == v,
+        "setting_in": lambda v: school.setting in v,
+        "undergraduates_between": lambda v: school.undergraduates is not None and v[0] <= school.undergraduates <= v[1],
+        "division_in": lambda v: school.athletics_division in v,
+        "max_net_price": lambda v: school.net_price is not None and school.net_price <= v,
+        "max_admission_rate": lambda v: school.admission_rate is not None and school.admission_rate <= v,
+        "max_ratio": lambda v: school.student_faculty_ratio is not None and school.student_faculty_ratio <= v,
+        "top_field_any": lambda v: not set(v).isdisjoint(top_fields(school)),
+        "offers_field": lambda v: bool(school.program_mix.get(v)),
+        "focus": lambda v: v in school.focus,
+        "inside": lambda v: school.latitude is not None and v[0] <= school.latitude <= v[1] and v[2] <= school.longitude <= v[3],
     }
-    unknown = set(rule) - set(checks)
-    if unknown:
-        raise SystemExit(f"unknown predicate keys: {sorted(unknown)}")
-    return all(checks[key](value) for key, value in rule.items())
+    return all(checks[key](value) for key, value in predicate.items())
 
 
-def build_request(spec: dict, limit: int) -> SemanticSearchRequest:
-    filters = SearchRequest(**spec.get("filters", {}), page=1, page_size=TOP_K)
-    return SemanticSearchRequest(query=spec["query"], filters=filters, preferences=Preference(), candidate_limit=limit)
+def document(school: School, programs: bool) -> str:
+    names = dict(FIELDS.values())
+    parts = [
+        school.name, *school.nicknames, f"{school.city}, {STATE_NAMES[school.state]} {school.state}", school.region,
+        f"{school.control} {school.setting} {school.size or ''}", ", ".join(names.get(key, key.replace("_", " ")) for key in top_fields(school)),
+        " ".join(school.focus).replace("_", " ").replace("hbcu", "hbcu historically black"),
+        (school.athletics_division or "").replace("D", "Division "),
+    ]
+    if programs:
+        parts += [program.title for program in school.programs]
+    return "\n".join(part for part in parts if part)
 
 
-def run_pipeline(
-    config: Config,
-    scorer: Scorer,
-    ranking: RankingService,
-    rows_by_id: dict[int, dict[str, object]],
-    request: SemanticSearchRequest,
-) -> tuple[list[int], list[int], dict[int, float]]:
-    """Returns the pool in similarity order, the final page, and fit scores."""
-    filters = request.filters
-    all_ids = sorted(rows_by_id)
-    eligible = [s for s in all_ids if row_matches_filters(rows_by_id[s], filters)]
-    candidates = eligible if config.filtering == "pre" else all_ids
-    scores = scorer.score(config.retriever, config.document, request.query, candidates)
-    nearest = sorted(candidates, key=lambda s: (-scores[s], s))[: request.candidate_limit]
-    pool = nearest if config.filtering == "pre" else [s for s in nearest if row_matches_filters(rows_by_id[s], filters)]
-
-    ranked = ranking.rank_rows([rows_by_id[s] for s in pool], merged_preferences(request))
-    fit_order = [int(item.row["school_id"]) for item in ranked]
-    fit = {int(item.row["school_id"]): item.fit_score for item in ranked}
-    if config.ordering == "fit":
-        final = fit_order
-    elif config.ordering == "relevance":
-        position = {s: index for index, s in enumerate(fit_order)}
-        final = sorted(fit_order, key=lambda s: (-scores[s], position[s]))
-    else:
-        raise SystemExit(f"unknown ordering {config.ordering!r}")
-    return pool, final[:TOP_K], fit
+def interpreter_arm(corpus: Corpus, query: dict) -> list[int]:
+    read = interpret(corpus, query["query"])
+    filters = read.filters.model_copy(update=query.get("filters", {}))
+    request = SearchRequest(filters=SearchFilters(**filters.model_dump()), sort=read.sort or "fit", page_size=TOP)
+    return [card.school_id for card in search(corpus, request).results]
 
 
-def verify_production_equivalence(rows, scorer, ranking, rows_by_id, queries, limits) -> int:
-    """Fail loudly unless the production configurations reproduce the real service exactly."""
-    services = {
-        "fts": SemanticSearchService(OfflineRepository(rows, scorer.fulltext)),
-        "lexical": SemanticSearchService(OfflineRepository(rows, None)),
+def full_text_arm(connection, corpus: Corpus, query: dict, documents: dict[int, str]) -> list[int]:
+    terms = " or ".join(normalize(query["query"]).split())
+    allowed = passing(corpus, query)
+    values = {
+        "ids": [s.id for s in allowed], "documents": [documents[s.id] for s in allowed],
+        "sizes": [s.undergraduates or 0 for s in allowed], "query": terms, "top": TOP,
     }
-    checked = 0
-    for config in (c for c in CONFIGS if c.production):
-        if config.retriever in scorer.unavailable:
-            print(f"production equivalence NOT checked for {config.name!r}: {scorer.unavailable[config.retriever]}")
-            continue
-        for limit in limits:
-            for spec in queries:
-                request = build_request(spec, limit)
-                _, final, _ = run_pipeline(config, scorer, ranking, rows_by_id, request)
-                actual = [result.school_id for result in services[config.retriever].search(request).results]
-                if final != actual:
-                    raise SystemExit(
-                        f"harness diverges from production for {config.name!r}, limit {limit}, "
-                        f"query {spec['id']!r}: harness {final} vs service {actual}"
-                    )
-                checked += 1
-    return checked
+    return list(connection.execute(FULL_TEXT, values).scalars())
 
 
-def precision(ids: list[int], relevant: set[int]) -> float:
-    return len(set(ids[:TOP_K]) & relevant) / min(TOP_K, len(relevant))
+def passing(corpus: Corpus, query: dict) -> list[School]:
+    filters = SearchFilters(**query.get("filters", {}))
+    found, page = [], 1
+    while True:
+        result = search(corpus, SearchRequest(filters=filters, page=page, page_size=60))
+        found += [corpus.by_id[card.school_id] for card in result.results]
+        if len(found) >= result.total or not result.results:
+            return found
+        page += 1
 
 
-def evaluate(rows, queries, limits, repeats, scorer):
-    rows_by_id = {int(row["school_id"]): row for row in rows}
-    ranking = RankingService(OfflineRepository(rows, None))
-
-    checked = verify_production_equivalence(rows, scorer, ranking, rows_by_id, queries, limits)
-    print(f"production equivalence: {checked} query runs match the real SemanticSearchService exactly")
-
-    results = []
-    for config in CONFIGS:
-        if config.retriever in scorer.unavailable:
-            print(f"skipped {config.name!r}: {scorer.unavailable[config.retriever]}")
-            continue
-        for limit in limits:
-            for spec in queries:
-                request = build_request(spec, limit)
-                relevant = {
-                    s
-                    for s, row in rows_by_id.items()
-                    if row_matches_filters(row, request.filters) and is_relevant(row, spec["relevant_if"])
-                }
-                timings = []
-                for _ in range(repeats):
-                    started = time.perf_counter()
-                    pool, final, fit = run_pipeline(config, scorer, ranking, rows_by_id, request)
-                    timings.append(time.perf_counter() - started)
-                results.append(
-                    {
-                        "config": config.name,
-                        "limit": limit,
-                        "id": spec["id"],
-                        "category": spec["category"],
-                        "relevant": len(relevant),
-                        "pool_size": len(pool),
-                        "pool_recall": len(set(pool) & relevant) / len(relevant),
-                        "retriever_p10": precision(pool, relevant),
-                        "end_to_end_p10": precision(final, relevant),
-                        "empty": not final,
-                        "mean_fit": statistics.fmean(fit[s] for s in final) if final else float("nan"),
-                        "timings": timings,
-                    }
-                )
-    return results
-
-
-def mean(values):
-    values = [value for value in values if not (isinstance(value, float) and math.isnan(value))]
-    return statistics.fmean(values) if values else float("nan")
-
-
-def percentile(values, share):
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, max(0, math.ceil(share * len(ordered)) - 1))]
-
-
-def bootstrap_interval(values: list[float], resamples: int = 2000, seed: int = 0) -> tuple[float, float]:
-    """95% percentile bootstrap interval of the mean, resampling queries. Seeded, so reruns match."""
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(values, k=len(values))) for _ in range(resamples))
-    return means[int(0.025 * resamples)], means[int(0.975 * resamples) - 1]
-
-
-def report(results, limits, per_query):
-    groups = defaultdict(list)
-    for result in results:
-        groups[(result["config"], result["limit"])].append(result)
-
-    print("\n## Overall\n")
-    print(
-        "| configuration | limit | pool recall | retriever RP@10 | end-to-end RP@10 | 95% CI "
-        "| filtered queries empty | mean fit (page) | p50 / p95 ms |"
-    )
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for (name, limit), group in groups.items():
-        filtered = [row for row in group if row["category"] == "filtered"]
-        timings = [t * 1000 for row in group for t in row["timings"]]
-        low, high = bootstrap_interval([r["end_to_end_p10"] for r in group])
-        print(
-            f"| {name} | {limit} | {mean(r['pool_recall'] for r in group):.2f} "
-            f"| {mean(r['retriever_p10'] for r in group):.2f} | {mean(r['end_to_end_p10'] for r in group):.2f} "
-            f"| {low:.2f}-{high:.2f} "
-            f"| {sum(r['empty'] for r in filtered)}/{len(filtered)} | {mean(r['mean_fit'] for r in group):.1f} "
-            f"| {percentile(timings, 0.5):.2f} / {percentile(timings, 0.95):.2f} |"
-        )
-
-    focus = max(limits)
-    categories = sorted({result["category"] for result in results})
-    print(f"\n## End-to-end RP@10 by query category, candidate limit {focus}\n")
-    print("| configuration | " + " | ".join(categories) + " |")
-    print("| --- | " + " | ".join("---:" for _ in categories) + " |")
-    for (name, limit), group in groups.items():
-        if limit != focus:
-            continue
-        cells = [f"{mean(r['end_to_end_p10'] for r in group if r['category'] == c):.2f}" for c in categories]
-        print(f"| {name} | " + " | ".join(cells) + " |")
-
-    if per_query:
-        print("\n## Per query\n")
-        print("| configuration | limit | query | category | relevant | pool | pool recall | retriever RP@10 | end-to-end RP@10 | empty |")
-        print("| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
-        for r in results:
-            print(
-                f"| {r['config']} | {r['limit']} | {r['id']} | {r['category']} | {r['relevant']} | {r['pool_size']} "
-                f"| {r['pool_recall']:.2f} | {r['retriever_p10']:.2f} | {r['end_to_end_p10']:.2f} "
-                f"| {'yes' if r['empty'] else ''} |"
-            )
+def interval(values: list[float]) -> tuple[float, float]:
+    """95% bootstrap interval of the mean, resampling queries. Seeded, so a rerun agrees."""
+    rng = random.Random(0)
+    means = sorted(statistics.fmean(rng.choices(values, k=len(values))) for _ in range(RESAMPLES))
+    return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES)]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--candidate-limits", type=int, nargs="+", default=[10, 25, 50])
-    parser.add_argument("--repeats", type=int, default=5, help="timed runs per query")
+    parser.add_argument("--queries", type=Path, default=EVALUATION_DIR / "retrieval_queries.json")
     parser.add_argument("--per-query", action="store_true")
-    parser.add_argument("--model2vec-path", type=Path, default=DEFAULT_MODEL2VEC_PATH)
-    parser.add_argument("--no-fts", action="store_true", help="skip the Postgres full-text arm")
-    parser.add_argument("--queries", type=Path, default=QUERIES_PATH, help="labeled query file")
     args = parser.parse_args()
-
-    from dotenv import load_dotenv
-
-    load_dotenv(REPO_ROOT / ".env", override=False)
-    rows = load_seed_rows(SEED_PATH)
+    corpus = corpus_from(read_committed())
     queries = json.loads(args.queries.read_text(encoding="utf-8"))["queries"]
+    arms = {"interpreter": {}, "full text": {}, "full text, all programs": {}}
+    short = {s.id: document(s, programs=False) for s in corpus.schools}
+    long = {s.id: document(s, programs=True) for s in corpus.schools}
 
-    # Every query must have at least one relevant school, or its precision is undefined and a
-    # typo in a predicate would silently score as a retrieval failure.
-    for query in queries:
-        filters = SearchRequest(**query.get("filters", {}))
-        if not any(row_matches_filters(row, filters) and is_relevant(row, query["relevant_if"]) for row in rows):
-            raise SystemExit(f"query {query['id']!r} has no relevant schools; check its predicate")
+    scored = []
+    with create_engine(get_settings().database_url).connect() as connection:
+        for query in queries:
+            relevant = {s.id for s in passing(corpus, query) if is_relevant(s, query["relevant_if"])}
+            if not relevant:
+                print(f"skipped {query['id']}: no school in this dataset satisfies its label")
+                continue
+            scored.append(query)
+            for name, found in (
+                ("interpreter", interpreter_arm(corpus, query)),
+                ("full text", full_text_arm(connection, corpus, query, short)),
+                ("full text, all programs", full_text_arm(connection, corpus, query, long)),
+            ):
+                arms[name][query["id"]] = len(relevant.intersection(found)) / min(TOP, len(relevant))
+            if args.per_query:
+                row = "  ".join(f"{arms[name][query['id']]:.1f}" for name in arms)
+                print(f"{row}  {len(relevant):4d} relevant  {query['id']}: {query['query']}")
 
-    scorer = Scorer(rows, args.model2vec_path, None if args.no_fts else os.environ.get("DATABASE_URL"))
-    counts = defaultdict(int)
-    for query in queries:
-        counts[query["category"]] += 1
-    print(
-        f"{len(queries)} queries ({args.queries.name}) over {len(rows)} schools; candidate limits {args.candidate_limits}; "
-        f"RANKING_VERSION {RANKING_VERSION}, document {DOCUMENT_VERSION}"
-    )
-    print("queries per category:", dict(sorted(counts.items())))
-    report(evaluate(rows, queries, args.candidate_limits, args.repeats, scorer), args.candidate_limits, args.per_query)
+    print(f"\n{args.queries.name}, {corpus.version}, {len(scored)} queries, RP@{TOP} with 95% bootstrap intervals")
+    for name, results in arms.items():
+        low, high = interval(list(results.values()))
+        print(f"  {name:24} {statistics.fmean(results.values()):.2f}  ({low:.2f} to {high:.2f})")
+    best = max(("full text", "full text, all programs"), key=lambda name: statistics.fmean(arms[name].values()))
+    gaps = [arms["interpreter"][q["id"]] - arms[best][q["id"]] for q in scored]
+    low, high = interval(gaps)
+    print(f"  interpreter minus {best}: {statistics.fmean(gaps):+.2f}  ({low:+.2f} to {high:+.2f})")
+
+    by_category = defaultdict(list)
+    for query in scored:
+        by_category[query["category"]].append(query["id"])
+    print("\n  " + "category".ljust(20) + "n".rjust(3) + "".join(name.rjust(26) for name in arms))
+    for category, ids in by_category.items():
+        means = "".join(f"{statistics.fmean(arms[name][i] for i in ids):.2f}".rjust(26) for name in arms)
+        print("  " + category.ljust(20) + str(len(ids)).rjust(3) + means)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

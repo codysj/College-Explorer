@@ -1,663 +1,489 @@
-"""Fetch real College Scorecard data, plus an IPEDS supplement, into the raw CSV shape
-the V2.1 pipeline expects.
+"""Refresh data/seed from the College Scorecard API and the IPEDS supplement.
 
-The ingestion pipeline in `apps/api/ingestion/college_data.py` already reads Scorecard
-column names (UNITID, ADM_RATE, NPT4_PUB, ...) and already treats "PrivacySuppressed" as
-missing, so this script only has to produce that CSV. Normalization stays there.
+    python apps/api/scripts/fetch_scorecard.py            # fetch, validate, diff, write
+    python apps/api/scripts/fetch_scorecard.py --check    # the same without writing
 
-Scorecard does not publish student-faculty ratio, on-campus housing, athletics division,
-or an average grant amount, so those four columns come from IPEDS through the keyless
-Urban Institute Education Data API (EADA for athletics).
+The key is SCORECARD_API_KEY from the environment or the repo .env. It travels only in the
+request URL, so no message here ever includes a URL. A refresh is about 40 Scorecard requests.
 
-Usage:
-    python apps/api/scripts/fetch_scorecard.py --api-key "$SCORECARD_API_KEY"
-    python apps/api/scripts/fetch_scorecard.py --api-key DEMO_KEY --per-slice 50
-
-Then run the existing pipeline over the output:
-    python apps/api/scripts/ingest_college_data.py import \\
-        --source-year 2023 --data-version scorecard-2023.1
-
-Selection rule (documented in docs/data-dictionary.md): the union of the N most selective
-and the N largest-by-undergraduate-enrollment US doctoral universities, where "doctoral
-university" is Carnegie Basic 15-17 and institutions are public or private nonprofit with
-a predominant bachelor's degree, excluding online-only institutions. No magazine ranking
-is involved, and the rule is reproducible from these filters alone.
+Selection rule: operating public or private nonprofit institutions that mainly award
+bachelor's degrees, are not online-only, and enroll at least 200 undergraduates.
+See docs/data-dictionary.md.
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ingestion.college_data import REPORTING_YEARS  # noqa: E402
+from dotenv import load_dotenv  # noqa: E402
+
+from ingestion import dataset as files  # noqa: E402
 
 API_ROOT = "https://api.data.gov/ed/collegescorecard/v1/schools"
 IPEDS_ROOT = "https://educationdata.urban.org/api/v1/college-university"
+DATA_VERSION = "scorecard-2026.1"
+# The API answers 500 when 100 schools with all their programs are asked for at once.
+PER_PAGE = 50
 
-# raw CSV column -> Scorecard API field path.
-FIELD_MAP = {
-    "UNITID": "id",
-    "INSTNM": "school.name",
-    "CITY": "school.city",
-    "STABBR": "school.state",
-    "CONTROL": "school.ownership",
-    "LOCALE": "school.locale",
-    "LATITUDE": "location.lat",
-    "LONGITUDE": "location.lon",
-    "UGDS": f"{REPORTING_YEARS['student']}.student.size",
-    "ADM_RATE": f"{REPORTING_YEARS['admissions']}.admissions.admission_rate.overall",
-    "C150_4": f"{REPORTING_YEARS['completion']}.completion.completion_rate_4yr_150nt",
-    "RET_FT4": f"{REPORTING_YEARS['student']}.student.retention_rate.four_year.full_time",
-    "TUITIONFEE_IN": f"{REPORTING_YEARS['cost']}.cost.tuition.in_state",
-    "TUITIONFEE_OUT": f"{REPORTING_YEARS['cost']}.cost.tuition.out_of_state",
-    "NPT4_PUB": f"{REPORTING_YEARS['cost']}.cost.avg_net_price.public",
-    "NPT4_PRIV": f"{REPORTING_YEARS['cost']}.cost.avg_net_price.private",
-    "DEBT_MDN": f"{REPORTING_YEARS['debt']}.aid.median_debt.completers.overall",
-    "MD_EARN_WNE_P10": f"{REPORTING_YEARS['earnings']}.earnings.10_yrs_after_entry.median",
-    "RPY_3YR_RT": "latest.repayment.repayment_cohort.3_year_declining_balance",
+# One year per metric group for every school, never `latest`, so a column does not mix
+# vintages. Scores are a year behind because 2023 covers more schools than 2024.
+ADMISSIONS, SCORES, COST, COMPLETION, STUDENT, EARNINGS, DEBT = 2024, 2023, 2024, 2024, 2024, 2022, 2024
+# IPEDS: the latest year each series actually reports.
+RATIO_YEAR, HOUSING_YEAR, ATHLETICS_YEAR, GRANT_YEAR = 2024, 2023, 2021, 2021
+
+REPORTING_YEARS = {
+    "admissions": f"Admission rate and test policy: College Scorecard {ADMISSIONS} data year",
+    "test_scores": f"College Scorecard {SCORES} data year, enrolled students who submitted scores",
+    "cost": f"College Scorecard {COST} data year",
+    "completion": f"College Scorecard {COMPLETION} data year",
+    "students": f"College Scorecard {STUDENT} data year",
+    "first_generation": "College Scorecard latest release (no year-by-year series)",
+    "earnings": f"College Scorecard {EARNINGS} data year, ten years after students first enrolled",
+    "debt": f"College Scorecard {DEBT} data year, federal loans of students who graduated",
+    "programs": "College Scorecard latest field-of-study release, four years after finishing",
+    "student_faculty_ratio": f"IPEDS {RATIO_YEAR}",
+    "housing": f"IPEDS {HOUSING_YEAR}",
+    "athletics": f"Equity in Athletics {ATHLETICS_YEAR}",
+    "average_grant": f"IPEDS {GRANT_YEAR}, first-year students who received a grant",
 }
 
-# Scorecard program_percentage buckets -> readable major names, for deriving top majors.
-# Every bucket Scorecard publishes, so "top three" is computed over all of them. Keys must
-# be exact field names: an unknown one is silently absent from every response, which is
-# how "biology" (the real field is "biological") once hid Biology from every school.
-# main() now refuses a fetch where any requested program field is absent everywhere.
-PROGRAM_LABELS = {
-    "agriculture": "Agriculture",
-    "architecture": "Architecture",
-    "biological": "Biology",
-    "business_marketing": "Business",
-    "communication": "Communications",
-    "computer": "Computer Science",
-    "education": "Education",
-    "engineering": "Engineering",
-    "english": "English",
-    "health": "Health Professions",
-    "history": "History",
-    "humanities": "Humanities",
-    "language": "Languages",
-    "legal": "Legal Studies",
-    "mathematics": "Mathematics",
-    "parks_recreation_fitness": "Parks and Recreation",
-    "philosophy_religious": "Philosophy and Religion",
-    "physical_science": "Physical Sciences",
-    "psychology": "Psychology",
-    "public_administration_social_service": "Public Administration",
-    "security_law_enforcement": "Criminal Justice",
-    "social_science": "Social Sciences",
-    "theology_religious_vocation": "Theology",
-    "visual_performing": "Visual and Performing Arts",
-    "resources": "Natural Resources",
-    "ethnic_cultural_gender": "Area and Gender Studies",
-    "multidiscipline": "Interdisciplinary Studies",
-    "family_consumer_science": "Family and Consumer Sciences",
-    "communications_technology": "Communications Technology",
-    "engineering_technology": "Engineering Technology",
-    "science_technology": "Science Technology",
-    "library": "Library Science",
-    "military": "Military Science",
-    "personal_culinary": "Culinary and Personal Services",
-    "construction": "Construction Trades",
-    "mechanic_repair_technology": "Mechanic and Repair Technology",
-    "precision_production": "Precision Production",
-    "transportation": "Transportation",
+BRACKETS = {
+    "net_price_0_30k": "0-30000",
+    "net_price_30_48k": "30001-48000",
+    "net_price_48_75k": "48001-75000",
+    "net_price_75_110k": "75001-110000",
+    "net_price_110k_plus": "110001-plus",
+}
+RACE = {
+    "white": "white", "black": "black", "hispanic": "hispanic", "asian": "asian",
+    "aian": "american_indian", "nhpi": "pacific_islander", "two_or_more": "two_or_more",
+    "non_resident_alien": "international", "unknown": "unknown",
+}
+PROGRAM_FAMILIES = (
+    "agriculture resources architecture ethnic_cultural_gender communication communications_technology "
+    "computer personal_culinary education engineering engineering_technology language "
+    "family_consumer_science legal english humanities library biological mathematics military "
+    "multidiscipline parks_recreation_fitness philosophy_religious theology_religious_vocation "
+    "physical_science science_technology psychology security_law_enforcement "
+    "public_administration_social_service social_science construction mechanic_repair_technology "
+    "precision_production transportation visual_performing health business_marketing history"
+).split()
+
+# Output column -> Scorecard field, for values copied straight across.
+DIRECT = {
+    "undergraduates": f"{STUDENT}.student.size",
+    "women_share": f"{STUDENT}.student.demographics.women",
+    "first_generation_share": "latest.student.demographics.first_generation",
+    "retention_rate": f"{STUDENT}.student.retention_rate.four_year.full_time",
+    "pell_share": f"{COST}.aid.pell_grant_rate",
+    "admission_rate": f"{ADMISSIONS}.admissions.admission_rate.overall",
+    "sat_reading_25": f"{SCORES}.admissions.sat_scores.25th_percentile.critical_reading",
+    "sat_reading_75": f"{SCORES}.admissions.sat_scores.75th_percentile.critical_reading",
+    "sat_math_25": f"{SCORES}.admissions.sat_scores.25th_percentile.math",
+    "sat_math_75": f"{SCORES}.admissions.sat_scores.75th_percentile.math",
+    "act_25": f"{SCORES}.admissions.act_scores.25th_percentile.cumulative",
+    "act_75": f"{SCORES}.admissions.act_scores.75th_percentile.cumulative",
+    "cost_of_attendance": f"{COST}.cost.attendance.academic_year",
+    "tuition_in_state": f"{COST}.cost.tuition.in_state",
+    "tuition_out_of_state": f"{COST}.cost.tuition.out_of_state",
+    "median_debt": f"{DEBT}.aid.median_debt.completers.overall",
+    "graduation_rate": f"{COMPLETION}.completion.completion_rate_4yr_150nt",
+    "graduation_rate_4yr": f"{COMPLETION}.completion.completion_rate_4yr_100nt",
+    "median_earnings": f"{EARNINGS}.earnings.10_yrs_after_entry.median",
+    "latitude": "location.lat",
+    "longitude": "location.lon",
 }
 
-# Columns the pipeline accepts but no official source publishes. Left empty on purpose:
-# "missing data is never zero" (CLAUDE.md).
-UNAVAILABLE_COLUMNS = ["greek_life_rate"]
-
-RAW_COLUMNS = [
-    "UNITID", "INSTNM", "CITY", "STABBR", "CONTROL", "LOCALE", "UGDS", "ADM_RATE",
-    "LATITUDE", "LONGITUDE", "programs.cip_4_digit.title", "majors_offered", "C150_4", "RET_FT4",
-    "STUFACR", "TUITIONFEE_IN", "TUITIONFEE_OUT", "NPT4_PUB", "NPT4_PRIV", "GRANT_AMT",
-    "DEBT_MDN", "MD_EARN_WNE_P10", "RPY_3YR_RT", "housing_available", "sports_division",
-    "greek_life_rate", "culture_tags",
+# cost.net_price has a separate column family for public and for private schools.
+NET_PRICE_FIELDS = [
+    f"{COST}.cost.{stem}"
+    for sector in ("public", "private")
+    for stem in [f"avg_net_price.{sector}", *(f"net_price.{sector}.by_income_level.{b}" for b in BRACKETS.values())]
 ]
+PROGRAMS = "latest.programs.cip_4_digit"
+# Debt is Stafford plus Grad PLUS loans taken at this school (eval_inst), not all schools a
+# student attended, and excludes Parent PLUS: the figure College Scorecard's own site shows.
+PROGRAM_FIELDS = [
+    f"{PROGRAMS}.{name}"
+    for name in (
+        "code", "title", "credential.level", "counts.ipeds_awards1", "counts.ipeds_awards2",
+        "earnings.4_yr.overall_median_earnings", "earnings.4_yr.overall_median_earnings_national",
+        "debt.staff_grad_plus.all.eval_inst.median",
+    )
+]
+FIELDS = [
+    "id", "school.name", "school.alias", "school.city", "school.state", "school.ownership", "school.locale",
+    "school.school_url", "school.price_calculator_url", "school.online_only", "school.open_admissions_policy",
+    "school.women_only", "school.religious_affiliation", "school.carnegie_basic",
+    "school.minority_serving.historically_black",
+    "school.minority_serving.tribal", f"{ADMISSIONS}.admissions.test_requirements",
+    *DIRECT.values(), *NET_PRICE_FIELDS,
+    *(f"{STUDENT}.student.demographics.race_ethnicity.{key}" for key in RACE),
+    *(f"{STUDENT}.academics.program_percentage.{key}" for key in PROGRAM_FAMILIES),
+]
+FILTERS = {"school.degrees_awarded.predominant": "3", "school.ownership": "1,2", "school.operating": "1"}
 
-# Doctoral universities (Carnegie Basic 15-17), public or private nonprofit, predominantly
-# bachelor's-degree granting, currently operating. Online-only institutions are excluded
-# in is_campus() instead of here: the API rejects school.online_only as a filter column.
-BASE_FILTERS = {
-    "school.carnegie_basic": "15,16,17",
-    "school.ownership": "1,2",
-    "school.degrees_awarded.predominant": "3",
-    "school.operating": "1",
+TEST_POLICIES = {1: "required", 2: "recommended", 3: "not_considered", 5: "considered"}
+SETTINGS = {1: "city", 2: "suburb", 3: "town", 4: "rural"}
+# IPEDS value labels for religious_affiliation.
+RELIGIONS = {
+    22: "American Evangelical Lutheran Church", 24: "African Methodist Episcopal Zion Church",
+    27: "Assemblies of God", 28: "Brethren Church", 29: "Brethren in Christ Church", 30: "Roman Catholic",
+    33: "Wisconsin Evangelical Lutheran Synod", 34: "Christian and Missionary Alliance",
+    35: "Christian Reformed Church", 36: "Evangelical Congregational Church",
+    37: "Evangelical Covenant Church", 38: "Evangelical Free Church", 39: "Evangelical Lutheran Church",
+    40: "United Pentecostal Church", 41: "Free Will Baptist", 42: "Interdenominational",
+    43: "Mennonite Brethren", 44: "Moravian", 45: "North American Baptist",
+    46: "American Lutheran and Lutheran Church in America", 47: "Pentecostal Holiness",
+    48: "Christian Churches and Churches of Christ", 49: "Reformed Church in America", 50: "Episcopal",
+    51: "African Methodist Episcopal", 52: "American Baptist", 53: "American Lutheran", 54: "Baptist",
+    55: "Christian Methodist Episcopal", 56: "Church of Christ (Scientist)", 57: "Church of God",
+    58: "Church of the Brethren", 59: "Church of the Nazarene", 60: "Cumberland Presbyterian",
+    61: "Disciples of Christ", 64: "Free Methodist", 65: "Quaker", 66: "Presbyterian Church (USA)",
+    67: "Lutheran Church in America", 68: "Lutheran Church - Missouri Synod", 69: "Mennonite",
+    70: "General Conference Mennonite", 71: "United Methodist", 73: "Protestant Episcopal",
+    74: "Churches of Christ", 75: "Southern Baptist", 76: "United Church of Christ", 77: "Protestant",
+    78: "Multiple Protestant denominations", 79: "Other Protestant", 80: "Jewish",
+    81: "Reformed Presbyterian", 82: "Reorganized Latter Day Saints", 83: "Seventh-day Adventist",
+    84: "United Brethren", 86: "Independent Fundamental Churches of America", 87: "Missionary Church",
+    88: "Undenominational", 89: "Wesleyan", 91: "Greek Orthodox", 92: "Russian Orthodox",
+    93: "Unitarian Universalist", 94: "Latter-day Saints", 95: "Seventh-day Adventist",
+    97: "Presbyterian Church in America", 98: "Salvation Army", 99: "Other", 100: "Original Free Will Baptist",
+    101: "Ecumenical Christian", 102: "Evangelical Christian", 103: "Presbyterian", 105: "General Baptist",
+    106: "Muslim", 107: "Plymouth Brethren", 108: "Nondenominational", 200: "Other",
 }
-
-PROGRAM_FIELDS = [f"latest.academics.program_percentage.{key}" for key in PROGRAM_LABELS]
-
-# The API only permits sorting and filtering on `latest.*` aliases, so selection uses
-# those while the fetched values stay pinned to REPORTING_YEARS. Selection order is
-# therefore "latest reported", which is fine: it decides which schools are in the sample,
-# never what any displayed number says.
-SORT_ADMISSION_RATE = "latest.admissions.admission_rate.overall"
-SORT_ENROLLMENT = "latest.student.size"
-
-# "NCAA Division I-FBS", "NCAA Division III without football", and free-text "Other"
-# notes such as "NCAA DIII w/FB; M/W LAX DI". Longest numeral first so III is not read as I.
-DIVISION_PATTERN = re.compile(r"\b(?:Division|D)\s*(III|II|I)\b")
+# Scorecard's Hispanic-serving flag is null for every school, so this uses the enrollment share
+# in the federal definition. It is not the Department of Education's designation list.
+HISPANIC_SERVING_SHARE = 0.25
+DIVISION = re.compile(r"\b(?:Division|D)\s*(III|II|I)\b")
+ALIAS_JUNK = {"the", "inc", "main", "main campus", "n/a", "na", "none", "university", "college", "null", "unull"}
 
 
-def urlopen_json(url: str, timeout: int, attempts: int = 3) -> dict:
-    """GET a JSON document, retrying transient failures with a short backoff.
+def get_json(url: str, timeout: int, attempts: int = 3) -> dict:
+    """GET with a short backoff on timeouts, dropped connections and 5xx.
 
-    A single read timeout from the Urban Institute API once killed a full refresh even
-    though the identical request answered in 0.2s moments later. Timeouts, dropped
-    connections, and 5xx responses are retried. Client errors are not: a malformed query
-    will not fix itself, and Scorecard's 429 is an hourly limit no quick retry can clear.
+    Client errors are not retried: a malformed query will not fix itself, and Scorecard's
+    429 is an hourly limit. Errors are re-raised without the URL, which carries the key.
     """
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(url, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            # HTTPError subclasses URLError, so it has to be handled before the clause below.
             if error.code < 500 or attempt == attempts:
-                raise
-        except (TimeoutError, ConnectionError, urllib.error.URLError):
-            if attempt == attempts:
-                raise
-        time.sleep(2**attempt)
-    raise AssertionError("unreachable: the final attempt either returns or raises")
-
-
-def request_page(api_key: str, params: dict[str, str], timeout: int) -> dict:
-    query = urllib.parse.urlencode({**params, "api_key": api_key})
-    url = f"{API_ROOT}?{query}"
-    try:
-        return urlopen_json(url, timeout)
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:400]
-        if error.code == 429:
-            raise SystemExit(
-                "Scorecard API rate limit reached. DEMO_KEY allows roughly 30 requests "
-                "per hour; a free key with a much higher limit is issued instantly at "
-                "https://api.data.gov/signup. Pass it with --api-key, then retry."
-            ) from error
-        raise SystemExit(f"Scorecard API returned {error.code}: {detail}") from error
-    except (OSError, ValueError) as error:
-        # Includes read timeouts, which are not URLError subclasses and used to escape as a
-        # raw traceback. The message never includes the URL, which carries the API key.
-        raise SystemExit(f"Could not reach the Scorecard API: {error!r}") from error
-
-
-def is_campus(result: dict) -> bool:
-    """Online-only units are not campuses a student can explore.
-
-    ASU Digital Immersion entered the largest-enrollment slice on headcount alone, with no
-    housing, aid, or athletics record. A missing flag keeps the school: exclusion needs a
-    reported value, not an absent one.
-    """
-    return result.get("school.online_only") != 1
-
-
-# Every Scorecard field the script reads, including ones that are not raw CSV columns:
-# is_campus() reads online_only and culture_tags() reads carnegie_basic. Leaving one out
-# fails silently - carnegie_basic was once missing, so no school ever received the
-# very-high-research tag, while the self-check passed on a hand-built sample.
-REQUESTED_FIELDS = ["id", "school.online_only", "school.carnegie_basic", *FIELD_MAP.values(), *PROGRAM_FIELDS]
-
-
-def fetch_slice(api_key: str, sort: str, limit: int, timeout: int, extra: dict[str, str]) -> list[dict]:
-    """Fetch `limit` schools for one selection slice, paging 100 at a time."""
-    fields = REQUESTED_FIELDS
-    collected: list[dict] = []
-    page = 0
-    while len(collected) < limit:
-        payload = request_page(
-            api_key,
-            {
-                **BASE_FILTERS,
-                **extra,
-                "fields": ",".join(dict.fromkeys(fields)),
-                "sort": sort,
-                "per_page": "100",
-                "page": str(page),
-            },
-            timeout,
-        )
-        results = payload.get("results") or []
-        if not results:
-            break
-        # Filtered while paging, so each slice still reaches `limit` campuses.
-        collected.extend(result for result in results if is_campus(result))
-        page += 1
-    return collected[:limit]
-
-
-def ipeds_rows(path: str, unitids: list[int], timeout: int, **filters: str) -> dict[int, dict]:
-    """One row per school from an Urban Institute IPEDS endpoint, following pagination.
-
-    ponytail: every unitid goes in one query string. Fine for a ~100-school corpus; chunk
-    the id list if the corpus grows into the thousands and the URL gets too long.
-    """
-    query = urllib.parse.urlencode({"unitid": ",".join(map(str, unitids)), **filters}, safe=",")
-    url: str | None = f"{IPEDS_ROOT}/{path}/?{query}"
-    rows: dict[int, dict] = {}
-    while url:
-        try:
-            payload = urlopen_json(url, timeout)
+                raise RuntimeError(f"HTTP {error.code} from {urllib.parse.urlsplit(url).netloc}") from None
         except (OSError, ValueError) as error:
-            # Retries are exhausted by now. OSError covers HTTP, URL, and socket errors,
-            # including read timeouts; ValueError covers a malformed JSON body. Fail the whole
-            # refresh rather than write Scorecard rows with silently blank IPEDS columns,
-            # which would look like a real data regression.
-            raise SystemExit(f"IPEDS request failed for {path}: {error!r}") from error
-        for row in payload.get("results") or []:
-            # Re-check the filters client-side so an ignored query parameter cannot let a
-            # different aid type or student population overwrite the intended row.
-            if all(str(row.get(key)) == value for key, value in filters.items()):
-                rows[int(row["unitid"])] = row
-        url = payload.get("next")
-    return rows
+            if attempt == attempts:
+                raise RuntimeError(f"{type(error).__name__} from {urllib.parse.urlsplit(url).netloc}") from None
+        time.sleep(2**attempt)
+    raise AssertionError("unreachable")
 
 
-def ipeds_number(value: object) -> str:
-    """IPEDS reports missing, not-applicable, and suppressed as -1, -2, -3: never values."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
-        return str(int(value)) if float(value).is_integer() else str(value)
-    return ""
+def fetch_scorecard(api_key: str) -> list[dict]:
+    fields = ",".join([*FIELDS, *PROGRAM_FIELDS])
 
+    def page(number: int) -> dict:
+        query = {**FILTERS, "fields": fields, "per_page": str(PER_PAGE), "page": str(number), "api_key": api_key}
+        return get_json(f"{API_ROOT}?{urllib.parse.urlencode(query)}", timeout=90)
 
-def ipeds_housing(value: object) -> str:
-    """1 = provides on-campus housing, 0 = does not. Anything else is unknown, not "no"."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        return ""
-    return {1: "true", 0: "false"}.get(value, "")
-
-
-def athletics_division(name: object, other: object) -> str:
-    """Map an EADA classification to the DI/DII/DIII/NAIA values the ranking engine matches.
-
-    "Other" is resolved from its free-text note, where the first division named is the
-    institution's primary one (Johns Hopkins: DIII overall, Division I lacrosse). A note
-    with no recognisable division stays empty rather than guessed.
-    """
-    text = other if name == "Other" else name
-    if not isinstance(text, str) or not text.strip():
-        return ""
-    if "NAIA" in text.upper():
-        return "NAIA"
-    match = DIVISION_PATTERN.search(text)
-    return f"D{match.group(1)}" if match else ""
-
-
-def fetch_ipeds(unitids: list[int], timeout: int) -> dict[int, dict[str, str]]:
-    """Fill the four columns Scorecard does not publish, each pinned to its REPORTING_YEARS year."""
-    ratio = ipeds_rows(f"ipeds/student-faculty-ratio/{REPORTING_YEARS['student_faculty']}", unitids, timeout)
-    characteristics = ipeds_rows(
-        f"ipeds/institutional-characteristics/{REPORTING_YEARS['housing']}", unitids, timeout
-    )
-    athletics = ipeds_rows(f"eada/institutional-characteristics/{REPORTING_YEARS['athletics']}", unitids, timeout)
-    # All grant aid - federal, state, local, and institutional (type_of_aid 3) - which
-    # excludes loans, since a loan does not reduce what a family pays. Population is
-    # first-time, full-time, degree-seeking undergraduates, and the amount is an average
-    # among students who received a grant, not across every student.
-    aid = ipeds_rows(
-        f"ipeds/sfa-ftft/{REPORTING_YEARS['aid']}",
-        unitids,
-        timeout,
-        type_of_aid="3",
-        ftpt="1",
-        class_level="1",
-        level_of_study="1",
-        degree_seeking="1",
-    )
-
-    supplement: dict[int, dict[str, str]] = {}
-    for unitid in unitids:
-        eada = athletics.get(unitid, {})
-        supplement[unitid] = {
-            "STUFACR": ipeds_number(ratio.get(unitid, {}).get("student_faculty_ratio")),
-            "housing_available": ipeds_housing(characteristics.get(unitid, {}).get("oncampus_housing")),
-            "sports_division": athletics_division(
-                eada.get("ath_classification_name"), eada.get("ath_classification_other")
-            ),
-            "GRANT_AMT": ipeds_number(aid.get(unitid, {}).get("average_amount")),
-        }
-    return supplement
-
-
-def top_majors(result: dict, count: int | None = 3) -> list[str]:
-    """Program families with graduates, largest share first; `count=None` keeps them all."""
-    shares = []
-    for key, label in PROGRAM_LABELS.items():
-        value = result.get(f"latest.academics.program_percentage.{key}")
-        if isinstance(value, (int, float)) and value > 0:
-            shares.append((float(value), label))
-    shares.sort(key=lambda item: (-item[0], item[1]))
-    return [label for _, label in (shares if count is None else shares[:count])]
-
-
-def culture_tags(result: dict) -> list[str]:
-    """Structural tags derived from reported fields only - never invented descriptors."""
-    tags: list[str] = []
-    ownership = result.get("school.ownership")
-    if ownership == 1:
-        tags.append("public")
-    elif ownership == 2:
-        tags.append("private-nonprofit")
-
-    locale = result.get("school.locale")
-    if isinstance(locale, int):
-        tags.append({1: "urban", 2: "suburban", 3: "town", 4: "rural"}.get(locale // 10, ""))
-
-    size = result.get(FIELD_MAP["UGDS"])
-    if isinstance(size, (int, float)):
-        if size >= 20000:
-            tags.append("large")
-        elif size >= 5000:
-            tags.append("mid-size")
-        else:
-            tags.append("small")
-
-    if result.get("school.carnegie_basic") == 15:
-        tags.append("very-high-research")
-    return sorted(tag for tag in tags if tag)
-
-
-def to_raw_row(result: dict) -> dict[str, str]:
-    row = {column: "" for column in RAW_COLUMNS}
-    for column, field in FIELD_MAP.items():
-        value = result.get(field)
-        row[column] = "" if value is None else str(value)
-    row["programs.cip_4_digit.title"] = "|".join(top_majors(result))
-    # Every family with graduates: lets ranking tell "not offered" from "not in the top three".
-    row["majors_offered"] = "|".join(top_majors(result, count=None))
-    row["culture_tags"] = "|".join(culture_tags(result))
-    # STUFACR, GRANT_AMT, housing_available, and sports_division stay empty here: Scorecard
-    # does not publish them, and main() fills them from fetch_ipeds().
-    return row
-
-
-# Public and private net price are alternatives, not independent columns: a public
-# school fills NPT4_PUB and a private one fills NPT4_PRIV, and the pipeline's pick()
-# takes whichever is present. Counting them separately makes both look half-empty.
-EITHER_OR_COLUMNS = {"NPT4_PUB": "NPT4_PRIV"}
-
-
-def fill_report(rows: list[dict[str, str]]) -> list[tuple[str, int]]:
-    """Per-column count of populated values. Catches a wrong year pin immediately."""
-    report = []
-    for column in RAW_COLUMNS:
-        partner = EITHER_OR_COLUMNS.get(column)
-        if column in EITHER_OR_COLUMNS.values():
-            continue
-        if partner:
-            count = sum(
-                1 for row in rows if row.get(column, "").strip() or row.get(partner, "").strip()
-            )
-            report.append((f"{column}/{partner}", count))
-        else:
-            report.append((column, sum(1 for row in rows if row.get(column, "").strip())))
-    return report
-
-
-def self_check() -> None:
-    """Offline check of the pure transforms. Runs without an API key or network."""
-    sample = {
-        "id": 110635,
-        "school.name": "University of California-Berkeley",
-        "school.city": "Berkeley",
-        "school.state": "CA",
-        "school.ownership": 1,
-        "school.locale": 12,
-        "school.carnegie_basic": 15,
-        "location.lat": 37.871918,
-        FIELD_MAP["UGDS"]: 32831,
-        FIELD_MAP["ADM_RATE"]: 0.1129,
-        FIELD_MAP["MD_EARN_WNE_P10"]: None,
-        "latest.academics.program_percentage.computer": 0.1909,
-        "latest.academics.program_percentage.engineering": 0.1108,
-        "latest.academics.program_percentage.social_science": 0.1405,
-        "latest.academics.program_percentage.theology_religious_vocation": 0.0,
-    }
-
-    # Top majors: ranked by share, zero-share programs excluded, capped at three.
-    assert top_majors(sample) == ["Computer Science", "Social Sciences", "Engineering"], top_majors(sample)
-    assert "Theology" not in top_majors(sample)
-    assert top_majors({}) == []
-    assert top_majors(sample, count=None)[:3] == top_majors(sample), "the full list starts with the top three"
-    assert "Theology" not in top_majors(sample, count=None), "a zero share is not an offered major"
-
-    # Tags come only from reported structural fields.
-    tags = culture_tags(sample)
-    assert tags == sorted(tags), "tags must be deterministic"
-    assert "public" in tags and "urban" in tags and "large" in tags and "very-high-research" in tags, tags
-    assert culture_tags({}) == []
-
-    row = to_raw_row(sample)
-    assert set(row) == set(RAW_COLUMNS), "row must match the raw CSV header exactly"
-    assert row["UNITID"] == "110635"
-    assert row["CONTROL"] == "1", "ownership must stay numeric for CONTROL_TYPES lookup"
-    assert row["LOCALE"] == "12", "locale must stay numeric for LOCALE_SETTINGS lookup"
-    # A null from the API must become an empty cell, never a zero.
-    assert row["MD_EARN_WNE_P10"] == "", "missing earnings must be empty, not 0"
-    # Scorecard does not publish these; they stay empty here until fetch_ipeds() fills them.
-    for column in ["STUFACR", "GRANT_AMT", "housing_available", "sports_division", *UNAVAILABLE_COLUMNS]:
-        assert row[column] == "", f"{column} must not be invented from Scorecard fields"
-
-    counts = dict(fill_report([row]))
-    assert counts["UNITID"] == 1 and counts["MD_EARN_WNE_P10"] == 0
-
-    # Online-only units are excluded, but only on a reported flag.
-    assert is_campus({"school.online_only": 0}) and not is_campus({"school.online_only": 1})
-    assert is_campus({}), "a missing flag must not exclude a school"
-
-    # IPEDS negative codes are missing / not applicable / suppressed, never values.
-    assert ipeds_number(18) == "18" and ipeds_number(21669.0) == "21669"
-    assert ipeds_number(-1) == "" and ipeds_number(-3) == "" and ipeds_number(None) == ""
-    assert ipeds_number(True) == "", "a boolean is not a count"
-    assert ipeds_housing(1) == "true" and ipeds_housing(0) == "false"
-    assert ipeds_housing(-1) == "" and ipeds_housing(None) == "", "unknown housing is not 'no'"
-
-    # Every EADA classification present in the corpus, plus the edge cases.
-    assert athletics_division("NCAA Division I-FBS", "") == "DI"
-    assert athletics_division("NCAA Division I-FCS", "") == "DI"
-    assert athletics_division("NCAA Division I without football", "") == "DI"
-    assert athletics_division("NCAA Division II with football", "") == "DII"
-    assert athletics_division("NCAA Division II without football", "") == "DII"
-    assert athletics_division("NCAA Division III with football", "") == "DIII"
-    assert athletics_division("NCAA Division III without football", "") == "DIII"
-    assert athletics_division("Other", "NCAA DIII w/FB; M/W LAX DI") == "DIII", "primary division wins"
-    assert athletics_division("NAIA Division I", "") == "NAIA"
-    assert athletics_division("Other", "") == "" and athletics_division(None, None) == ""
-    assert athletics_division("Other", "NJCAA") == "", "no recognisable division stays empty"
-
-    # Transient failures retry; client errors do not. urlopen and sleep are swapped for
-    # fakes so this stays offline and instant.
-    class FakeResponse(io.BytesIO):
-        def __enter__(self) -> "FakeResponse":
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            self.close()
-
-    calls: list[str] = []
-    real_urlopen, real_sleep = urllib.request.urlopen, time.sleep
-
-    def flaky(url: str, timeout: int) -> FakeResponse:
-        calls.append(url)
-        if len(calls) == 1:
-            raise TimeoutError("The read operation timed out")
-        return FakeResponse(b'{"ok": true}')
-
-    def client_error(url: str, timeout: int) -> FakeResponse:
-        calls.append(url)
-        raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
-
-    urllib.request.urlopen, time.sleep = flaky, lambda seconds: None
-    try:
-        assert urlopen_json("https://example.test/a", 1) == {"ok": True}
-        assert len(calls) == 2, "one timeout, then success on the retry"
-
-        calls.clear()
-        urllib.request.urlopen = client_error
-        try:
-            urlopen_json("https://example.test/b", 1)
-            raise AssertionError("a 400 must be raised, not swallowed")
-        except urllib.error.HTTPError:
-            assert len(calls) == 1, "a client error must not be retried"
-    finally:
-        urllib.request.urlopen, time.sleep = real_urlopen, real_sleep
-
-    print("self-check passed")
-
-
-def select_corpus(args: argparse.Namespace) -> dict[int, dict]:
-    """The documented selection rule: union of the most selective and the largest slices."""
-    selective = fetch_slice(
-        args.api_key,
-        sort=f"{SORT_ADMISSION_RATE}:asc",
-        limit=args.per_slice,
-        timeout=args.timeout,
-        # A range bound forces a reported admission rate; sorting alone can surface nulls.
-        extra={f"{SORT_ADMISSION_RATE}__range": "0.01..0.40"},
-    )
-    print(f"  most selective slice: {len(selective)}")
-
-    largest = fetch_slice(
-        args.api_key,
-        sort=f"{SORT_ENROLLMENT}:desc",
-        limit=args.per_slice,
-        timeout=args.timeout,
-        extra={f"{SORT_ENROLLMENT}__range": "1000.."},
-    )
-    print(f"  largest slice:        {len(largest)}")
-
-    merged: dict[int, dict] = {}
-    for result in [*selective, *largest]:
-        unitid = result.get("id")
-        if unitid is not None:
-            merged.setdefault(int(unitid), result)
-    if not merged:
-        raise SystemExit("No schools returned - check the API key and filters.")
-    print(f"  {len(selective) + len(largest) - len(merged)} schools in both slices")
-    return merged
-
-
-def fetch_by_ids(api_key: str, unitids: list[int], timeout: int) -> list[dict]:
-    """Fetch specific schools by UNITID.
-
-    25 per request: with every requested field, 92 ids in one call returns a server 500
-    from Scorecard while 20 succeed.
-    """
-    results: list[dict] = []
-    for start in range(0, len(unitids), 25):
-        chunk = unitids[start : start + 25]
-        payload = request_page(
-            api_key,
-            {"id": ",".join(map(str, chunk)), "fields": ",".join(dict.fromkeys(REQUESTED_FIELDS)), "per_page": "100"},
-            timeout,
-        )
-        results.extend(payload.get("results") or [])
+    first = page(0)
+    pages = range(1, (first["metadata"]["total"] - 1) // PER_PAGE + 1)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        payloads = [first, *pool.map(page, pages)]
+    results = [result for payload in payloads for result in payload["results"]]
+    if len(results) != first["metadata"]["total"]:
+        raise RuntimeError(f"expected {first['metadata']['total']} institutions, received {len(results)}")
+    check_fields(results)
     return results
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--api-key", help="api.data.gov key, or DEMO_KEY for a rate-limited trial")
-    parser.add_argument("--self-check", action="store_true", help="run offline transform checks and exit")
-    parser.add_argument("--per-slice", type=int, default=50, help="schools per selection slice (default 50)")
-    parser.add_argument(
-        "--output",
-        default="data/raw/college_snapshot.csv",
-        help="raw CSV path consumed by ingest_college_data.py",
+def check_fields(results: list[dict]) -> None:
+    """Fail if a requested field is empty everywhere.
+
+    An unknown Scorecard field name is silently absent from every response, which is how a
+    misspelled program field once hid Biology from every school.
+    """
+    programs = [program for result in results for program in result.get(PROGRAMS) or []]
+
+    def dig(value, path: str):
+        for part in path.split("."):
+            value = (value or {}).get(part)
+        return value
+
+    missing = [field for field in FIELDS if all(result.get(field) is None for result in results)]
+    missing += [
+        field for field in PROGRAM_FIELDS
+        if all(dig(program, field.removeprefix(f"{PROGRAMS}.")) is None for program in programs)
+    ]
+    if missing:
+        raise RuntimeError(f"fields empty for every school (wrong name or year?): {', '.join(missing)}")
+
+
+def is_selected(result: dict) -> bool:
+    """A missing online flag keeps the school: exclusion needs a reported value."""
+    return result.get("school.online_only") != 1 and (result.get(DIRECT["undergraduates"]) or 0) >= 200
+
+
+def fetch_ipeds(unitids: list[int]) -> dict[str, dict[int, dict]]:
+    """The four values Scorecard does not publish, one row per school per endpoint."""
+    grant_filters = {
+        # All grant aid (federal, state, local, institutional), first-time full-time
+        # degree-seeking undergraduates. Excludes loans, which do not lower what a family pays.
+        "type_of_aid": "3", "ftpt": "1", "class_level": "1", "level_of_study": "1", "degree_seeking": "1",
+    }
+    endpoints = {
+        "ratio": (f"ipeds/student-faculty-ratio/{RATIO_YEAR}", {}),
+        "housing": (f"ipeds/institutional-characteristics/{HOUSING_YEAR}", {}),
+        "athletics": (f"eada/institutional-characteristics/{ATHLETICS_YEAR}", {}),
+        "grants": (f"ipeds/sfa-ftft/{GRANT_YEAR}", grant_filters),
+    }
+
+    def chunk(job: tuple[str, list[int]]) -> tuple[str, list[dict]]:
+        name, ids = job
+        path, filters = endpoints[name]
+        query = urllib.parse.urlencode({"unitid": ",".join(map(str, ids)), **filters}, safe=",")
+        url, rows = f"{IPEDS_ROOT}/{path}/?{query}", []
+        while url:
+            payload = get_json(url, timeout=90)
+            # Re-check the filters so an ignored parameter cannot substitute another population.
+            rows += [row for row in payload["results"] if all(str(row.get(k)) == v for k, v in filters.items())]
+            url = payload.get("next")
+        return name, rows
+
+    jobs = [(name, unitids[start:start + 150]) for name in endpoints for start in range(0, len(unitids), 150)]
+    found: dict[str, dict[int, dict]] = {name: {} for name in endpoints}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for name, rows in pool.map(chunk, jobs):
+            found[name].update({int(row["unitid"]): row for row in rows})
+    empty = [name for name, rows in found.items() if not rows]
+    if empty:
+        raise RuntimeError(f"IPEDS returned nothing for {', '.join(empty)}")
+    return found
+
+
+def whole(value) -> int | None:
+    return None if value is None else int(round(value))
+
+
+def ipeds_number(value) -> int | float | None:
+    """IPEDS codes missing, not-applicable and suppressed as -1, -2, -3: never values."""
+    if not isinstance(value, (int, float)) or value < 0:
+        return None
+    return int(value) if float(value).is_integer() else value
+
+
+def athletics_division(name, other) -> str | None:
+    """EADA classification to D1/D2/D3/NAIA. "Other" is read from its note, first division named."""
+    text = other if name == "Other" else name
+    if not isinstance(text, str):
+        return None
+    if "NAIA" in text.upper():
+        return "NAIA"
+    match = DIVISION.search(text)
+    return f"D{len(match.group(1))}" if match else None
+
+
+def squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def nicknames(alias: str | None, name: str) -> list[str]:
+    seen, kept = {squash(name)}, []
+    for part in re.split(r"[|,;]|\s{2,}", alias or ""):
+        part = re.sub(r"^(formerly( known as)?|f/?k/?a)\b[: ]*", "", part.strip(" .\"'()"), flags=re.I).strip()
+        if 2 <= len(part) <= 60 and part.lower() not in ALIAS_JUNK and squash(part) and squash(part) not in seen:
+            seen.add(squash(part))
+            kept.append(part)
+    return kept
+
+
+def web_address(value) -> str | None:
+    value = (value or "").strip()
+    if "." not in value or " " in value:
+        return None
+    return value if re.match(r"https?://", value, re.I) else f"https://{value}"
+
+
+def school_row(result: dict, ipeds: dict[str, dict[int, dict]]) -> dict:
+    unitid = result["id"]
+    state = result["school.state"]
+    sector = "public" if result["school.ownership"] == 1 else "private"
+    religion = result.get("school.religious_affiliation")
+    religion = RELIGIONS.get(religion) if religion is not None else None
+    carnegie = result.get("school.carnegie_basic")
+    locale = result.get("school.locale") or 0
+
+    row = {column: result.get(field) for column, field in DIRECT.items()}
+    for column, value in row.items():
+        if value is not None and column not in ("latitude", "longitude"):
+            row[column] = round(value, 4) if column.endswith(("_rate", "_share", "_4yr")) else whole(value)
+    # Federal files use 0 to mean nobody reported; a school with students admitted someone.
+    if row["admission_rate"] == 0:
+        row["admission_rate"] = None
+    for low, high in files.SCORE_PAIRS:
+        if row[low] is None or row[high] is None:
+            row[low] = row[high] = None
+        elif row[low] > row[high]:
+            row[low], row[high] = row[high], row[low]
+
+    # Net price is negative where grants exceed the cost of attendance. A family's cost
+    # estimate bottoms out at zero, so it is floored here, once, for every consumer.
+    prices = {"net_price": f"{COST}.cost.avg_net_price.{sector}"}
+    prices |= {
+        column: f"{COST}.cost.net_price.{sector}.by_income_level.{bracket}" for column, bracket in BRACKETS.items()
+    }
+    for column, field in prices.items():
+        value = result.get(field)
+        row[column] = None if value is None else max(0, whole(value))
+
+    races = {
+        label: round(value, 4)
+        for key, label in RACE.items()
+        if (value := result.get(f"{STUDENT}.student.demographics.race_ethnicity.{key}"))
+    }
+    mix = {
+        key: round(value, 4)
+        for key in PROGRAM_FAMILIES
+        if (value := result.get(f"{STUDENT}.academics.program_percentage.{key}"))
+    }
+    focus = [
+        label for label, applies in (
+            ("hbcu", result.get("school.minority_serving.historically_black") == 1),
+            ("hispanic_serving", races.get("hispanic", 0) >= HISPANIC_SERVING_SHARE),
+            ("tribal", result.get("school.minority_serving.tribal") == 1),
+            ("womens", result.get("school.women_only") == 1),
+            ("religious", religion is not None),
+        ) if applies
+    ]
+    eada = ipeds["athletics"].get(unitid, {})
+    name = " ".join(result["school.name"].split())
+    return {
+        **row,
+        "id": unitid,
+        "name": name,
+        "nicknames": nicknames(result.get("school.alias"), name),
+        "city": result["school.city"].strip(),
+        "state": state,
+        "region": files.STATE_REGIONS.get(state),
+        "control": sector,
+        "setting": SETTINGS.get(locale // 10),
+        "website": web_address(result.get("school.school_url")),
+        "price_calculator_url": web_address(result.get("school.price_calculator_url")),
+        "race_ethnicity": races,
+        "open_admission": result.get("school.open_admissions_policy") == 1,
+        "test_policy": TEST_POLICIES.get(result.get(f"{ADMISSIONS}.admissions.test_requirements"), "unknown"),
+        "average_grant": ipeds_number(ipeds["grants"].get(unitid, {}).get("average_amount")),
+        "student_faculty_ratio": ipeds_number(ipeds["ratio"].get(unitid, {}).get("student_faculty_ratio")),
+        "housing": {1: True, 0: False}.get(ipeds["housing"].get(unitid, {}).get("oncampus_housing")),
+        "athletics_division": athletics_division(
+            eada.get("ath_classification_name"), eada.get("ath_classification_other")
+        ),
+        "research_level": {15: "very_high", 16: "high"}.get(carnegie),
+        "focus": focus,
+        "religious_affiliation": religion,
+        "program_mix": mix,
+    }
+
+
+def program_tables(results: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Bachelor's programs: the catalogue and which school offers which.
+
+    A program counts as offered if the school awarded it in either reported year or still
+    publishes outcomes for it (UCLA's computer science earnings sit under code 1101 while
+    its current degrees are reported under 1107).
+    """
+    catalogue: dict[str, dict] = {}
+    offered: dict[tuple[int, str], dict] = {}
+    for result in results:
+        for program in result.get(PROGRAMS) or []:
+            if program["credential"]["level"] != 3:
+                continue
+            code = program["code"]
+            earnings = program["earnings"]["4_yr"]
+            pay = whole(earnings.get("overall_median_earnings"))
+            debt = whole(program["debt"]["staff_grad_plus"]["all"]["eval_inst"].get("median"))
+            awards = program["counts"]
+            if not (awards.get("ipeds_awards1") or awards.get("ipeds_awards2") or pay or debt):
+                continue
+            entry = catalogue.setdefault(
+                code, {"cip4": code, "title": program["title"].rstrip("."), "earnings_national": None}
+            )
+            entry["earnings_national"] = entry["earnings_national"] or whole(
+                earnings.get("overall_median_earnings_national")
+            )
+            row = offered.setdefault(
+                (result["id"], code), {"school_id": result["id"], "cip4": code, "earnings": None, "debt": None}
+            )
+            row["earnings"] = row["earnings"] or pay
+            row["debt"] = row["debt"] or debt
+    return (
+        [catalogue[code] for code in sorted(catalogue)],
+        [offered[key] for key in sorted(offered)],
     )
-    parser.add_argument("--timeout", type=int, default=60)
-    parser.add_argument(
-        "--unitids-from",
-        help="refresh exactly the schools in this CSV (a UNITID or unitid column) instead of re-running selection",
-    )
+
+
+def build(api_key: str) -> dict:
+    results = [result for result in fetch_scorecard(api_key) if is_selected(result)]
+    results.sort(key=lambda result: result["id"])
+    ipeds = fetch_ipeds([result["id"] for result in results])
+    programs, school_programs = program_tables(results)
+    return {
+        "meta": {
+            "version": DATA_VERSION,
+            "refreshed_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
+            "reporting_years": REPORTING_YEARS,
+        },
+        "schools": [school_row(result, ipeds) for result in results],
+        "programs": programs,
+        "school_programs": school_programs,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="fetch, validate and diff without writing")
     args = parser.parse_args()
+    load_dotenv(files.REPO_ROOT / ".env")
+    api_key = os.getenv("SCORECARD_API_KEY")
+    if not api_key:
+        raise SystemExit("Set SCORECARD_API_KEY (free from https://api.data.gov/signup) in the environment or .env.")
 
-    if args.self_check:
-        self_check()
-        return
-    if not args.api_key:
-        raise SystemExit("--api-key is required (get a free key at https://api.data.gov/signup)")
-    if args.per_slice < 1:
-        raise SystemExit("--per-slice must be at least 1")
+    try:
+        new = build(api_key)
+    except RuntimeError as error:
+        raise SystemExit(f"Fetch failed: {error}") from None
 
-    print(f"Reporting years pinned per metric group: {REPORTING_YEARS}")
+    print(f"{len(new['schools'])} schools, {len(new['programs'])} programs, {len(new['school_programs'])} offerings")
+    print("Empty share by column:")
+    for name, share in files.null_shares(new["schools"]).items():
+        print(f"  {name:26} {share:6.1%}")
+    if (files.SEED_DIR / "dataset.json").exists():
+        changes = files.diff(files.read_dataset(), new)
+        print(f"Changes against the committed files: {len(changes)}")
+        print("\n".join(f"  {line}" for line in changes))
 
-    merged: dict[int, dict] = {}
-    if args.unitids_from:
-        # Same corpus, fresh fields. Re-running selection would sort on `latest.*` values that
-        # move between Scorecard releases, so a refresh could silently swap schools in or out.
-        with open(args.unitids_from, newline="", encoding="utf-8-sig") as file:
-            wanted = sorted({int(row.get("UNITID") or row["unitid"]) for row in csv.DictReader(file)})
-        for result in fetch_by_ids(args.api_key, wanted, args.timeout):
-            merged[int(result["id"])] = result
-        missing = sorted(set(wanted) - set(merged))
-        if missing:
-            raise SystemExit(f"Scorecard returned no record for UNITIDs {missing}; refusing a partial refresh.")
-    else:
-        merged = select_corpus(args)
-
-    absent = [field for field in PROGRAM_FIELDS if all(field not in result for result in merged.values())]
-    if absent:
-        raise SystemExit(f"Scorecard returned none of {absent}; check the field names in PROGRAM_LABELS.")
-
-    unitids = sorted(merged)
-    print(f"  IPEDS supplement for {len(unitids)} schools")
-    supplement = fetch_ipeds(unitids, args.timeout)
-    rows = []
-    for unitid in unitids:
-        row = to_raw_row(merged[unitid])
-        row.update(supplement[unitid])
-        rows.append(row)
-
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=RAW_COLUMNS)
-        writer.writeheader()
-        writer.writerows(rows)
-
-    print(f"\nWrote {len(rows)} schools to {output}")
-    print("\nPopulated values per column:")
-    for column, count in fill_report(rows):
-        share = count / len(rows)
-        flag = "  <-- empty" if count == 0 else ("  <-- sparse" if share < 0.5 else "")
-        print(f"  {column:<30} {count:>4}/{len(rows)}{flag}")
-
-    manifest = output.with_suffix(".manifest.json")
-    manifest.write_text(
-        json.dumps(
-            {
-                "reporting_years": REPORTING_YEARS,
-                "school_count": len(rows),
-                "sources": {"scorecard": API_ROOT, "ipeds": IPEDS_ROOT},
-                "selection_rule": {
-                    "carnegie_basic": BASE_FILTERS["school.carnegie_basic"],
-                    "ownership": BASE_FILTERS["school.ownership"],
-                    "online_only": "excluded",
-                    "per_slice": args.per_slice,
-                    "slices": ["most_selective_by_admission_rate", "largest_by_undergraduate_enrollment"],
-                    "refreshed_from": args.unitids_from,
-                },
-                "unavailable_columns": UNAVAILABLE_COLUMNS,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    print(f"\nWrote reporting-year manifest to {manifest}")
+    errors = files.validate(new)
+    if errors:
+        print("\n".join(errors[:50]), file=sys.stderr)
+        raise SystemExit(f"{len(errors)} validation errors; nothing written.")
+    if not args.check:
+        files.write_dataset(new)
+        print(f"Wrote {new['meta']['version']} to {files.SEED_DIR}")
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

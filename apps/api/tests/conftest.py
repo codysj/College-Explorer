@@ -1,26 +1,26 @@
-from collections.abc import Generator
-
 import pytest
 from fastapi.testclient import TestClient
 
-from api.routes.analytics import get_analytics_service
-from apps.api.main import app
-from schemas.analytics import AnalyticsEventCreate
+from core import rate_limit
+from main import app
+from repositories.schools import CorpusRows, read_committed
+from services.corpus import Corpus, corpus_from
 
 
-class NoopAnalyticsService:
-    def try_log_event(self, request: AnalyticsEventCreate) -> None:
-        return None
+@pytest.fixture(scope="session")
+def rows() -> CorpusRows:
+    return read_committed()
 
-    def try_log_events(self, requests: list[AnalyticsEventCreate]) -> None:
-        return None
+
+@pytest.fixture(scope="session")
+def corpus(rows: CorpusRows) -> Corpus:
+    return corpus_from(rows)
 
 
 @pytest.fixture
-def client() -> Generator[TestClient, None, None]:
-    app.dependency_overrides[get_analytics_service] = lambda: NoopAnalyticsService()
-    with TestClient(app) as test_client:
-        try:
-            yield test_client
-        finally:
-            app.dependency_overrides.pop(get_analytics_service, None)
+def client(corpus: Corpus) -> TestClient:
+    """The real app over the committed data. Not entered as a context manager, which would run the
+    startup hook and need a database."""
+    rate_limit._counters.clear()
+    app.state.corpus = corpus
+    return TestClient(app, raise_server_exceptions=False)

@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.deps import get_db
+from api.deps import get_corpus, get_db
 from core.config import Settings, get_settings
 from schemas.health import HealthResponse, ReadyResponse
+from services.corpus import Corpus
 
 router = APIRouter(tags=["health"])
 
@@ -30,12 +31,13 @@ def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
     "/ready",
     response_model=ReadyResponse,
     summary="Readiness check",
-    description="Checks whether the API can open a database session and execute a lightweight query.",
+    description="Checks the database and names the data release being served.",
 )
-def ready(db: Session = Depends(get_db)) -> ReadyResponse:
+def ready(db: Session = Depends(get_db), corpus: Corpus = Depends(get_corpus)) -> ReadyResponse:
     db.execute(text("SELECT 1"))
     return ReadyResponse(
         status="ready",
         database="ok",
+        data_version=corpus.version,
         timestamp=datetime.now(UTC),
     )

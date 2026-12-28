@@ -1,5 +1,5 @@
 {
-  "name": "@college-exploration/web",
+  "name": "college-explorer-web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,12 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
-    "test:e2e": "playwright test",
+    "test:unit": "playwright test --project=unit",
+    "test:e2e": "playwright test --project=chromium",
     "typecheck": "tsc --noEmit",
     "generate:api-types": "openapi-typescript types/openapi.json -o types/api.gen.ts --default-non-nullable false"
   },
   "dependencies": {
-    "@radix-ui/react-slot": "^1.1.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "next": "^15.1.4",
