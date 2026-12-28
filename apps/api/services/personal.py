@@ -175,4 +175,6 @@ def miles_between(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def percent(rate: float) -> str:
-    return f"{rate * 100:.1f}%" if 0 < rate < 0.01 else f"{rate * 100:.0f}%"
+    if 0 < rate < 0.01:
+        return f"{rate * 100:.1f}%"
+    return "99%" if 0.99 < rate < 1 else f"{rate * 100:.0f}%"

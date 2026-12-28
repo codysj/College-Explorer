@@ -147,7 +147,9 @@ export function Summary({ school }: { school: Facts }) {
           label="Getting in"
           context={admissions.open_admission ? "It accepts nearly everyone who finished high school" : `National median ${percent(national.admission_rate)}`}
         >
-          {admissions.open_admission ? "Open admission" : admissions.admission_rate === null ? UNKNOWN : <>{percent(admissions.admission_rate)} <Unit>admitted</Unit></>}
+          {admissions.open_admission ? "Open admission"
+            : admissions.admission_rate === null ? <span className="font-sans text-base font-normal tracking-normal text-ink-soft">{UNKNOWN}</span>
+            : <>{percent(admissions.admission_rate)} <Unit>admitted</Unit></>}
           {card && card.chance.band !== "unknown" && <BandBadge band={card.chance.band} className="ml-3 -translate-y-0.5 font-sans tracking-normal" />}
         </Row>
         {card && card.distance_miles !== null ? (
@@ -177,12 +179,13 @@ function Row({ label, context, children }: { label: ReactNode; context: ReactNod
 }
 
 function priceContext({ cost }: SchoolCard, { state }: Facts) {
-  const difference = cost.budget_difference;
+  const difference = cost.budget_difference ?? null;
+  const added = cost.out_of_state_added ?? 0;
   const parts = [
     cost.basis === "income" ? "Average for your family’s income" : cost.basis === "average" ? "Average for every family" : null,
-    cost.out_of_state_added > 0 && `with ${money(cost.out_of_state_added)} added for living outside ${STATE_NAME[state]}`,
+    added > 0 && `with ${money(added)} added for living outside ${STATE_NAME[state]}`,
   ].filter(Boolean).join(", ");
-  const budget = difference === null || difference === undefined ? null
+  const budget = difference === null ? null
     : difference < 0 ? `${money(-difference)} over your budget` : `${money(difference)} under your budget`;
   return <>{parts && `${parts}. `}{budget && <span className={cn("font-semibold", difference! < 0 ? "text-reach" : "text-ink")}>{budget}</span>}</>;
 }

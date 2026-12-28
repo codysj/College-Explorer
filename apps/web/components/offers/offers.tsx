@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { shortName } from "@/components/compare/logic";
+import { Marked } from "@/components/compare/marked";
 import { useSchools } from "@/components/compare/use-schools";
 import { aidQuestions } from "@/components/offers/questions";
 import { SchoolSearch } from "@/components/school-search";
@@ -16,31 +17,17 @@ import { Term } from "@/components/ui/term";
 import { toast } from "@/components/ui/toast";
 import { track } from "@/lib/api";
 import { money, percent, schoolHref } from "@/lib/format";
-import { DEFAULT_COST_GROWTH, FEDERAL_LOAN_RATE, PAYOFF_YEARS, summarizeOffer, type OfferSummary } from "@/lib/offers";
+import {
+  DEFAULT_COST_GROWTH, estimateCost, FEDERAL_LOAN_RATE, PAYOFF_YEARS, summarizeOffer, type Estimate, type OfferSummary,
+} from "@/lib/offers";
 import { cn } from "@/lib/utils";
 import {
   addItems, EMPTY_OFFER, getWorkspace, isListed, MAX_LIST, newItem, setOffer, updateWorkspace, useHydrated, useWorkspace,
   type ListItem, type Offer,
 } from "@/lib/workspace";
-import type { SchoolCard, SchoolProfile, StudentProfile } from "@/types/api";
+import type { SchoolCard, SchoolProfile } from "@/types/api";
 
 let counted = false;
-
-type Estimate = { amount: number; note: string } | null;
-
-/** Our published yearly cost, moved to out-of-state tuition where that applies. */
-function estimateCost(profile: SchoolProfile | undefined, student: StudentProfile | null): Estimate {
-  if (!profile) return null;
-  const { cost_of_attendance: cost, tuition_in_state: inState, tuition_out_of_state: outState } = profile.costs;
-  if (cost === null) return null;
-  const year = profile.reporting_years.cost ? ` for ${profile.reporting_years.cost}` : "";
-  if (profile.control === "private") return { amount: cost, note: `published cost${year}` };
-  const home = student?.home_state;
-  if (!home) return { amount: cost, note: `published in-state cost${year}. Out of state costs more; tell us your home state` };
-  if (home === profile.state) return { amount: cost, note: `published in-state cost${year}` };
-  if (inState === null || outState === null) return null;
-  return { amount: cost + Math.max(0, outState - inState), note: `published cost${year}, with out-of-state tuition added` };
-}
 
 type Entry = {
   item: ListItem;
@@ -284,7 +271,7 @@ function Results({ entries, budget, children }: { entries: Entry[]; budget: numb
 
   return (
     <section aria-labelledby="results" className="mt-12 border-t border-ink pt-8">
-      <h2 id="results" className="max-w-[40rem]" aria-live="polite">{headline(entries)}</h2>
+      <h2 id="results" className="max-w-[40rem]" aria-live="polite"><Marked>{headline(entries)}</Marked></h2>
       {unknownRenewal.length > 0 && entries.length > 1 && (
         <p className="mt-2 text-sm text-ink-soft">
           Not counted over four years yet: {unknownRenewal.map((e) => e.name).join(", ")}. Choose how many years the grants last. Until then, colleges are ordered by year one.
@@ -304,9 +291,9 @@ function Results({ entries, budget, children }: { entries: Entry[]; budget: numb
                 <Link href={schoolHref({ school_id: entry.item.school_id })} className="underline-offset-4 hover:underline">{name}</Link>
               </h3>
               <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 sm:gap-x-8">
-                <Stat size="lg" label="Year one, after grants" value={money(summary.net_cost)} context={`Cost of ${money(effective.cost_of_attendance)}${entry.offer.cost_of_attendance === null ? " (our figure)" : ""}`} />
-                <Stat size="lg" label="Four years, after grants" value={summary.four_year_cost === null ? "Unknown" : money(summary.four_year_cost)} context={summary.four_year_cost === null ? "Say how many years the grants last" : "With costs rising each year"} />
-                <Stat size="lg" label="Due from savings and pay, year one" value={money(summary.out_of_pocket)} context="After grants and loans" />
+                <Stat className="col-span-2 sm:col-span-1" size="lg" label="Four years, after grants" value={summary.four_year_cost === null ? "Unknown" : money(summary.four_year_cost)} context={summary.four_year_cost === null ? "Say how many years the grants last" : "With costs rising each year"} />
+                <Stat label="Year one, after grants" value={money(summary.net_cost)} context={`Cost of ${money(effective.cost_of_attendance)}${entry.offer.cost_of_attendance === null ? " (our figure)" : ""}`} />
+                <Stat label="Due from savings and pay, year one" value={money(summary.out_of_pocket)} context="After grants and loans" />
               </div>
 
               <div

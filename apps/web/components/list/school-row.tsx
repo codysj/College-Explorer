@@ -2,21 +2,24 @@
 
 import { ChevronDown, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useId, useState } from "react";
 
-import { costBasis } from "@/components/list/export";
 import { CompareButton } from "@/components/list-actions";
-import { Button, LinkButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { BandBadge } from "@/components/ui/data";
 import { FitMark } from "@/components/ui/fit-mark";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/states";
 import { toast } from "@/components/ui/toast";
+import { getSchool } from "@/lib/api";
 import { day, daysUntil, money, schoolHref, UNKNOWN } from "@/lib/format";
+import { estimateCost, summarizeOffer } from "@/lib/offers";
+import { cn } from "@/lib/utils";
 import {
   addItems, getWorkspace, PLAN_LABEL, PLANS, removeItem, setTask, STATUS_LABEL, STATUSES, TASK_LABEL, TASKS,
-  updateItem, updateWorkspace, type ListItem, type Plan, type Status,
+  updateItem, updateWorkspace, useWorkspaceValue, type ListItem, type Plan, type Status,
 } from "@/lib/workspace";
-import type { SchoolCard } from "@/types/api";
+import type { SchoolCard, SchoolProfile } from "@/types/api";
 
 /** The next time a month and day comes round, today included. */
 function upcoming(monthDay: string) {
@@ -30,6 +33,42 @@ export function dueText(days: number) {
   return days > 0 ? `${days} days left` : `${-days} ${days === -1 ? "day" : "days"} ago`;
 }
 
+/** The column widths, shared with the headings above the rows. */
+export const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1fr)_5.5rem_8.5rem_6rem_9rem_10rem] lg:gap-x-4";
+
+/** What an admitted student's letter comes to, by the same rule as /offers: a cost and at least one aid line. */
+function LetterLine({ item }: { item: ListItem }) {
+  const student = useWorkspaceValue((ws) => ws.student);
+  const [profile, setProfile] = useState<SchoolProfile>();
+  const offer = item.offer;
+  const hasAid = !!offer && [offer.grants, offer.work_study, offer.federal_loans, offer.parent_loans, offer.private_loans].some((v) => v !== null);
+  const needsPublished = hasAid && offer.cost_of_attendance === null;
+
+  useEffect(() => {
+    if (!needsPublished) return;
+    const controller = new AbortController();
+    // Without it the line falls back to asking for the letter, and /offers says what is missing.
+    getSchool(item.school_id, controller.signal).then(setProfile, () => {});
+    return () => controller.abort();
+  }, [needsPublished, item.school_id]);
+
+  const cost = offer?.cost_of_attendance ?? estimateCost(profile, student)?.amount ?? null;
+  const net = hasAid ? summarizeOffer({ ...offer, cost_of_attendance: cost }).net_cost : null;
+
+  return (
+    <p className="mt-1 text-sm">
+      {net === null ? (
+        <>You’re in. <Link href="/offers" className="link inline-block py-1">Add your award letter</Link></>
+      ) : (
+        <>
+          Your letter: <strong className="font-semibold tabular-nums">{money(net)}</strong> a year after grants
+          {needsPublished && ", using the published cost"}. <Link href="/offers" className="link inline-block py-1">See the comparison</Link>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function SchoolRow({ item, card, loading }: { item: ListItem; card?: SchoolCard; loading: boolean }) {
   const id = item.school_id;
   const name = card?.name ?? item.name;
@@ -37,6 +76,10 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
   const change = (patch: Partial<ListItem>) => updateWorkspace((ws) => updateItem(ws, id, patch));
   const early = item.plan === null || item.plan === "ED" || item.plan === "EA" || item.plan === "REA";
   const regular = item.plan === null || item.plan === "RD";
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const due = item.deadline && (item.status === "considering" || item.status === "applying") ? item.deadline : null;
+  const href = card ? schoolHref(card) : `/schools/${id}`;
 
   function remove() {
     const index = getWorkspace().list.findIndex((other) => other.school_id === id);
@@ -45,55 +88,54 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
   }
 
   return (
-    <li id={`school-${id}`} aria-label={name} className="border-b border-rule py-4">
-      <div className="grid items-start gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_11rem]">
-        <div className="min-w-0">
-          <h3>
-            <Link href={card ? schoolHref(card) : `/schools/${id}`} className="underline-offset-4 hover:underline">{name}</Link>
+    <li id={`school-${id}`} aria-label={name} className="border-b border-rule py-3">
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5", COLUMNS)}>
+        <div className="order-1 w-full min-w-0 lg:order-none">
+          <h3 className="text-base leading-snug">
+            <Link href={href} className="underline-offset-4 hover:underline">{name}</Link>
           </h3>
-          {card ? (
-            <>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
-                <BandBadge band={card.chance.band} />
-                {card.city}, {card.state}
-              </p>
-              <p className="mt-1.5 text-sm">
-                {card.cost.amount === null ? (
-                  <span className="text-ink-soft">Cost: {UNKNOWN}</span>
-                ) : (
-                  <>
-                    <strong className="font-display text-lg tabular-nums">{money(card.cost.amount)}</strong> a year
-                    <span className="text-ink-soft"> after grants, for {costBasis(card)}</span>
-                  </>
-                )}
-              </p>
-            </>
-          ) : loading ? (
-            <Skeleton className="mt-2 h-12 w-56" />
-          ) : null}
+          {card && <p className="text-sm text-ink-soft">{card.city}, {card.state}</p>}
+          {(item.status === "accepted" || item.status === "committed") && <LetterLine item={item} />}
         </div>
-        <div className="max-sm:hidden sm:pt-1">{card?.fit && <FitMark fit={card.fit} />}</div>
-        <Select label="Status" className="max-sm:w-52" value={item.status} onChange={(event) => change({ status: event.target.value as Status })}>
+        <div className="order-2 lg:order-none">
+          {card ? <BandBadge band={card.chance.band} /> : loading && <Skeleton className="h-6 w-16" />}
+        </div>
+        <p className="order-3 text-sm lg:order-none lg:leading-tight">
+          {card && (card.cost.amount === null ? (
+            <span className="text-ink-soft">Cost: {UNKNOWN}</span>
+          ) : (
+            <>
+              <strong className="font-display text-lg tabular-nums">{money(card.cost.amount)}</strong>
+              <span className="text-ink-soft lg:block lg:text-xs"> a year, {card.cost.basis === "income" ? "your income" : "average"}{card.cost.out_of_state_added ? ", out of state" : ""}</span>
+            </>
+          ))}
+        </p>
+        <div className="order-5 lg:order-none">{card?.fit && <FitMark fit={card.fit} />}</div>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={() => setOpen(!open)}
+          className="order-6 flex min-h-touch w-full items-center gap-2 rounded text-left text-sm hover:text-pen lg:order-none lg:w-auto"
+        >
+          <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-pen transition-transform", open && "rotate-180")} />
+          <span className="sr-only">Plan, checklist, and notes. </span>
+          <span className="flex gap-x-2 whitespace-nowrap tabular-nums lg:flex-col">
+            {due && <span className="font-semibold">Due {day(due)!.replace(/, \d{4}$/, "")}</span>}
+            <span className="text-ink-soft">{done} of {TASKS.length} done</span>
+          </span>
+        </button>
+        <Select
+          label={<span className="sr-only">Status</span>}
+          className="order-4 w-40 lg:order-none lg:w-auto [&>label]:mb-0"
+          value={item.status}
+          onChange={(event) => change({ status: event.target.value as Status })}
+        >
           {STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}
         </Select>
       </div>
 
-      {item.status === "accepted" && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded bg-pen-tint px-4 py-3 text-sm">
-          <p><strong className="font-semibold">You’re in.</strong> When the award letter arrives, see what it really costs.</p>
-          <LinkButton href="/offers" size="sm">Compare the award letter</LinkButton>
-        </div>
-      )}
-
-      <details className="group mt-2">
-        <summary className="flex min-h-touch list-none items-center gap-2 text-sm font-semibold text-pen [&::-webkit-details-marker]:hidden">
-          <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
-          Plan, checklist, and notes
-          <span className="ml-auto text-right font-normal tabular-nums text-ink-soft">
-            {done} of {TASKS.length} done
-            {item.deadline && ` · due ${day(item.deadline)!.replace(/, \d{4}$/, "")}`}
-          </span>
-        </summary>
+      <div id={panel} hidden={!open}>
         <div className="grid gap-x-10 gap-y-6 pt-3 md:grid-cols-2">
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
@@ -105,7 +147,7 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
             </div>
             <div className="text-sm">
               <p className="text-ink-soft">
-                Federal data has no deadlines. <Link href={card ? schoolHref(card) : `/schools/${id}`} className="link">Check the date on the college’s site</Link>.
+                Federal data has no deadlines. <Link href={href} className="link">Check the date on the college’s site</Link>.
               </p>
               {item.plan !== "rolling" && (
                 <p className="mt-2 flex flex-wrap items-center gap-2">
@@ -146,7 +188,7 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
             </div>
           </div>
         </div>
-      </details>
+      </div>
     </li>
   );
 }

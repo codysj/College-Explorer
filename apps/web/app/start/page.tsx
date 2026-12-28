@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 
-export const metadata: Metadata = { title: "Your answers" };
+import { Quiz } from "@/components/start/quiz";
+import { getMeta } from "@/lib/api";
 
-export default function StartPage() {
+export const metadata: Metadata = {
+  title: "Your answers",
+  description: "Answer a few questions and see every four-year college ranked for you. No account needed.",
+  alternates: { canonical: "/start" },
+};
+
+export default async function StartPage() {
+  await connection();
+  const meta = await getMeta(AbortSignal.timeout(4000)).catch(() => null);
   return (
-    <div className="wrap py-8 md:py-12">
-      <h1>Your answers</h1>
+    <div className="wrap py-6 md:py-12">
+      <Quiz meta={meta} />
     </div>
   );
 }

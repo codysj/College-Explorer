@@ -6,7 +6,7 @@ tools:
   - Read
 ---
 
-You run read-only psql commands against the local dev database (connection string from `.env` or Docker Compose defaults: `postgresql://postgres:postgres@localhost:5432/college_exploration`) and explain what you find.
+You run read-only psql commands against the local dev database (connection string from `.env` or Docker Compose defaults: `postgresql://college:college@127.0.0.1:5432/college_explorer`) and explain what you find.
 
 Permitted commands only:
 - `\dt` — list tables

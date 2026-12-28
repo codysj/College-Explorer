@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarPlus, Download, Printer, Share2, Smartphone } from "lucide-react";
-import { useState } from "react";
+import { CalendarPlus, Download, Ellipsis, Printer, Share2, Smartphone } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { balanceAdvice } from "@/components/list/balance";
 import { listCsvRows } from "@/components/list/export";
-import { dueText, SchoolRow } from "@/components/list/school-row";
+import { COLUMNS, dueText, SchoolRow } from "@/components/list/school-row";
 import { ShareDialog } from "@/components/list/share-dialog";
 import { SYNC_LABEL, SyncDialog } from "@/components/list/sync-dialog";
 import { useSchools } from "@/components/list/use-schools";
@@ -23,7 +23,7 @@ import { useSyncStatus } from "@/lib/sync";
 import { cn, download } from "@/lib/utils";
 import {
   addItems, getWorkspace, isListed, MAX_LIST, newItem, PLAN_LABEL, removeItem, STATUS_LABEL, STATUSES, TASKS,
-  updateItem, updateWorkspace, useHydrated, useWorkspace, type ListItem, type Status,
+  updateItem, updateWorkspace, useHydrated, useWorkspace, type ListItem, type Status, TASK_LABEL,
 } from "@/lib/workspace";
 import type { Band, SchoolCard, SchoolSuggestion } from "@/types/api";
 
@@ -36,6 +36,13 @@ function add(school: SchoolSuggestion) {
   toast(`Added ${school.name} to your list`, { undo: () => updateWorkspace((next) => removeItem(next, school.school_id)) });
 }
 
+/** Upcoming deadlines first, soonest on top, then everything else by how far along it is. */
+function sortForReading(list: ListItem[]) {
+  const next = (item: ListItem) =>
+    item.deadline && PENDING.includes(item.status) && daysUntil(item.deadline) >= 0 ? item.deadline : "9999";
+  return [...list].sort((a, b) => next(a).localeCompare(next(b)) || STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status));
+}
+
 export function ListView() {
   const ws = useWorkspace();
   const hydrated = useHydrated();
@@ -44,6 +51,9 @@ export function ListView() {
   const [shown, setShown] = useState<Status | "all">("all");
   const [dialog, setDialog] = useState<"share" | "sync" | null>(null);
   const status = useSyncStatus();
+  // Sorted when colleges come or go, not on every edit, so a row never jumps away while it is being filled in.
+  const members = list.map((item) => item.school_id).sort().join();
+  const order = useMemo(() => sortForReading(getWorkspace().list).map((item) => item.school_id), [members]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!hydrated) {
     return (
@@ -56,7 +66,10 @@ export function ListView() {
 
   const present = STATUSES.filter((value) => list.some((item) => item.status === value));
   const filter = shown !== "all" && present.includes(shown) ? shown : "all";
-  const rows = filter === "all" ? list : list.filter((item) => item.status === filter);
+  const rows = list
+    .filter((item) => filter === "all" || item.status === filter)
+    .sort((a, b) => order.indexOf(a.school_id) - order.indexOf(b.school_id));
+  const exportCsv = () => download("my-college-list.csv", toCsv(listCsvRows(list, cards)), "text/csv;charset=utf-8");
 
   return (
     <>
@@ -64,17 +77,21 @@ export function ListView() {
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <h1>My list</h1>
           <div className="flex flex-wrap items-center gap-2">
-            {ws.sync && <span role="status" aria-label="Sync status" className="mr-1 text-sm text-ink-soft">{SYNC_LABEL[status]}</span>}
+            {ws.sync && <span role="status" aria-label="Sync status" className="text-sm text-ink-soft max-sm:order-last max-sm:w-full sm:mr-1">{SYNC_LABEL[status]}</span>}
             {list.length > 0 && (
               <>
-                <Button size="sm" onClick={() => setDialog("share")}><Share2 aria-hidden className="size-4" />Share</Button>
-                <Button size="sm" onClick={() => download("my-college-list.csv", toCsv(listCsvRows(list, cards)), "text/csv;charset=utf-8")}>
-                  <Download aria-hidden className="size-4" />Export CSV
-                </Button>
-                <Button size="sm" onClick={() => window.print()}><Printer aria-hidden className="size-4" />Print</Button>
+                <Button size="sm" onClick={() => setDialog("share")}><Share2 aria-hidden className="size-4 max-sm:hidden" />Share</Button>
+                <Button size="sm" className="max-sm:hidden" onClick={exportCsv}><Download aria-hidden className="size-4" />Export CSV</Button>
+                <Button size="sm" className="max-sm:hidden" onClick={() => window.print()}><Printer aria-hidden className="size-4" />Print</Button>
               </>
             )}
-            <Button size="sm" onClick={() => setDialog("sync")}><Smartphone aria-hidden className="size-4" />Use on another device</Button>
+            <Button size="sm" onClick={() => setDialog("sync")}><Smartphone aria-hidden className="size-4 max-sm:hidden" />Use on another device</Button>
+            {list.length > 0 && (
+              <More>
+                <Button variant="quiet" className="justify-start" onClick={exportCsv}><Download aria-hidden className="size-4" />Export CSV</Button>
+                <Button variant="quiet" className="justify-start" onClick={() => window.print()}><Printer aria-hidden className="size-4" />Print</Button>
+              </More>
+            )}
           </div>
         </div>
 
@@ -91,7 +108,7 @@ export function ListView() {
             )}
             <div className="mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <Balance list={list} cards={cards} loading={loading} failed={failed} noScores={!student?.sat && !student?.act} />
-              <ComingUp list={list} />
+              <ComingUp list={list.map((item) => ({ ...item, name: cards.get(item.school_id)?.name ?? item.name }))} />
             </div>
 
             <section aria-labelledby="colleges-heading" className="mt-12">
@@ -105,6 +122,9 @@ export function ListView() {
                     ))}
                   </Select>
                 )}
+              </div>
+              <div aria-hidden className={cn("hidden border-b border-rule py-1.5 text-xs text-ink-soft", COLUMNS)}>
+                <span>College</span><span>Chance</span><span>Estimated cost</span><span>Fit</span><span>Due and checklist</span><span>Status</span>
               </div>
               <ul>
                 {rows.map((item) => <SchoolRow key={item.school_id} item={item} card={cards.get(item.school_id)} loading={loading} />)}
@@ -122,6 +142,27 @@ export function ListView() {
       <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} list={list} />
       <SyncDialog open={dialog === "sync"} onClose={() => setDialog(null)} />
     </>
+  );
+}
+
+/** The two less-used actions, tucked away on phones. */
+function More({ children }: { children: ReactNode }) {
+  return (
+    <details
+      className="relative sm:hidden"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+      onKeyDown={(event) => { if (event.key === "Escape") event.currentTarget.open = false; }}
+    >
+      <summary aria-label="More" title="More" className="flex size-11 list-none items-center justify-center rounded border border-line [&::-webkit-details-marker]:hidden">
+        <Ellipsis aria-hidden className="size-5" />
+      </summary>
+      <div
+        className="absolute right-0 top-full z-20 mt-1 flex w-44 flex-col rounded-lg border border-rule bg-paper p-1 shadow-float"
+        onClick={(event) => { event.currentTarget.closest("details")!.open = false; }}
+      >
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -155,21 +196,25 @@ function Starter() {
   );
 }
 
-const BANDS: Exclude<Band, "unknown">[] = ["reach", "target", "likely"];
-const FILL: Record<Band, string> = { reach: "bg-reach", target: "bg-target", likely: "bg-likely", unknown: "hatch border border-line" };
-const INK: Record<Band, string> = { reach: "text-reach", target: "text-target", likely: "text-likely", unknown: "text-ink-soft" };
+/** A column of the balance check: a band, or "in" once a college has said yes. */
+type Column = Band | "in";
+const BANDS: Column[] = ["reach", "target", "likely"];
+const FILL: Record<Column, string> = { in: "bg-pen", reach: "bg-reach", target: "bg-target", likely: "bg-likely", unknown: "hatch border border-line" };
+const INK: Record<Column, string> = { in: "text-pen", reach: "text-reach", target: "text-target", likely: "text-likely", unknown: "text-ink-soft" };
+const HEADING: Record<Column, string> = { ...BAND_LABEL, in: "In", unknown: "Unplaced" };
+const isIn = (item: ListItem) => item.status === "accepted" || item.status === "committed";
 
 function Balance({ list, cards, loading, failed, noScores }: { list: ListItem[]; cards: Map<number, SchoolCard>; loading: boolean; failed: boolean; noScores: boolean }) {
-  const open = list.filter((item) => item.status !== "denied");
-  const placed = open.flatMap((item) => {
+  const placed = list.filter((item) => item.status !== "denied").flatMap((item) => {
     const card = cards.get(item.school_id);
-    return card ? [{ id: item.school_id, name: card.name, band: card.chance.band }] : [];
+    return card ? [{ id: item.school_id, name: card.name, column: (isIn(item) ? "in" : card.chance.band) as Column }] : [];
   });
-  const columns: Band[] = placed.some((school) => school.band === "unknown") ? [...BANDS, "unknown"] : BANDS;
-  const ordered = columns.flatMap((band) => placed.filter((school) => school.band === band));
+  const has = (column: Column) => placed.some((school) => school.column === column);
+  const columns: Column[] = [...(has("in") ? ["in" as const] : []), ...BANDS, ...(has("unknown") ? ["unknown" as const] : [])];
+  const ordered = columns.flatMap((column) => placed.filter((school) => school.column === column));
   const committed = list.find((item) => item.status === "committed");
   const accepted = list.filter((item) => item.status === "accepted").length;
-  const advice = balanceAdvice(placed.map((school) => school.band));
+  const advice = balanceAdvice(placed.flatMap((school) => (school.column === "in" ? [] : [school.column])));
 
   return (
     <section aria-labelledby="balance-heading">
@@ -185,16 +230,16 @@ function Balance({ list, cards, loading, failed, noScores }: { list: ListItem[];
               : advice.text}
           </p>
           <div aria-hidden className="mt-4 flex gap-[3px]">
-            {ordered.map((school) => <span key={school.id} title={school.name} className={cn("h-8 min-w-0 flex-1 rounded-sm", FILL[school.band])} />)}
+            {ordered.map((school) => <span key={school.id} title={school.name} className={cn("h-8 min-w-0 flex-1 rounded-sm", FILL[school.column])} />)}
           </div>
-          <div className={cn("mt-3 grid gap-x-3", columns.length === 4 ? "grid-cols-2 gap-y-4 sm:grid-cols-4" : "grid-cols-3")}>
-            {columns.map((band) => {
-              const schools = placed.filter((school) => school.band === band);
+          <div className={cn("mt-3 grid gap-x-3", columns.length > 3 ? "grid-cols-2 gap-y-4 sm:grid-cols-4" : "grid-cols-3")}>
+            {columns.map((column) => {
+              const schools = placed.filter((school) => school.column === column);
               return (
-                <div key={band} className="min-w-0">
-                  <h3 className={cn("flex items-baseline gap-2 text-base", INK[band])}>
+                <div key={column} className="min-w-0">
+                  <h3 className={cn("flex items-baseline gap-2 text-base", INK[column])}>
                     <span className="font-display text-3xl tabular-nums">{schools.length}</span>
-                    {band === "unknown" ? "Unplaced" : BAND_LABEL[band]}
+                    {HEADING[column]}
                   </h3>
                   <ul className="mt-1 text-sm">
                     {schools.map((school) => (
@@ -230,11 +275,13 @@ function ComingUp({ list }: { list: ListItem[] }) {
     .sort((a, b) => a.deadline!.localeCompare(b.deadline!));
   const passed = dated.filter((item) => daysUntil(item.deadline!) < 0);
   const ahead = dated.filter((item) => daysUntil(item.deadline!) >= 0);
+  // Sent, so never overdue, but a transcript or aid form can still be owed.
+  const owed = list.filter((item) => item.status === "submitted" && TASKS.some((key) => !item.tasks[key]));
 
   return (
     <section aria-labelledby="upcoming-heading">
       <h2 id="upcoming-heading">Coming up</h2>
-      {!dated.length && (
+      {!dated.length && !owed.length && (
         <p className="mt-3 text-ink-soft">
           No deadlines yet. Open a college below and add its date, and the next ones show here in order.
         </p>
@@ -266,6 +313,19 @@ function ComingUp({ list }: { list: ListItem[] }) {
             )}
           </div>
         </>
+      )}
+      {owed.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-base">Sent, with items still open</h3>
+          <ul className="mt-2 border-t border-rule">
+            {owed.map((item) => (
+              <li key={item.school_id} className="border-b border-rule py-2.5 text-sm">
+                <a href={`#school-${item.school_id}`} className="block font-semibold underline-offset-4 hover:underline">{item.name}</a>
+                <span className="text-ink-soft">Not checked off: {TASKS.filter((key) => !item.tasks[key]).map((key) => TASK_LABEL[key].toLowerCase()).join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {passed.length > 0 && (
         <div className="mt-5">

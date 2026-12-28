@@ -22,11 +22,13 @@ type Found = { query: string; schools: SchoolSuggestion[]; failed?: boolean };
  * something instead; free text is then off, because only a real school is an answer.
  */
 export function SchoolSearch({
-  onPick, onNavigate, size = "md", label = "Search colleges", placeholder, defaultValue = "", autoFocus, className,
+  onPick, onNavigate, onSearch, size = "md", label = "Search colleges", placeholder, defaultValue = "", autoFocus, className,
 }: {
   onPick?: (school: SchoolSuggestion) => void;
   /** Runs when the search leaves for another page, for a parent that should close. */
   onNavigate?: () => void;
+  /** Takes a typed phrase instead of opening Explore for it. Picking a school still opens the school. */
+  onSearch?: (phrase: string) => void;
   size?: "md" | "lg";
   label?: string;
   placeholder?: string;
@@ -39,6 +41,12 @@ export function SchoolSearch({
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(defaultValue);
+  const [givenText, setGivenText] = useState(defaultValue);
+  if (givenText !== defaultValue) {
+    // The page changed the search (a chip removed, the back button), so show what it is now.
+    setGivenText(defaultValue);
+    setText(defaultValue);
+  }
   const [found, setFound] = useState<Found>({ query: "", schools: [] });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -85,6 +93,10 @@ export function SchoolSearch({
 
   function choose(index: number) {
     const school = schools[index];
+    if (!school && onSearch) {
+      setOpen(false);
+      return onSearch(query);
+    }
     if (!school) return leave(`/explore?q=${encodeURIComponent(query)}`);
     if (!onPick) return leave(schoolHref(school));
     onPick(school);
@@ -173,7 +185,14 @@ export function SchoolSearch({
   if (onPick) return <div className={className}>{field}</div>;
   return (
     // A real form, so it still searches before the script has loaded.
-    <Form action="/explore" role="search" className={cn("relative", className)} onSubmit={() => { setOpen(false); onNavigate?.(); }}>
+    <Form action="/explore" role="search" className={cn("relative", className)} onSubmit={(event) => {
+      setOpen(false);
+      if (onSearch) {
+        event.preventDefault();
+        onSearch(query);
+      }
+      onNavigate?.();
+    }}>
       {field}
       {size === "lg" && (
         <Button type="submit" variant="primary" className="absolute right-1.5 top-1.5 max-sm:w-11 max-sm:px-0">

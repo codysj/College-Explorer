@@ -34,7 +34,7 @@ function leader(schools: Contender[], value: (s: Contender) => number | null | u
   const known = schools.filter((s) => value(s) != null).sort((a, b) => (value(a)! - value(b)!) * (lower ? 1 : -1));
   if (known.length < 2) return null;
   const difference = Math.abs(value(known[0])! - value(known[1])!);
-  return difference >= gap ? { school: known[0], difference } : null;
+  return difference >= gap ? { school: known[0], next: known[1], difference } : null;
 }
 
 /** At most two sentences of real tradeoff, plus any school that lacks the major. */
@@ -43,14 +43,25 @@ export function tradeoffs(schools: Contender[]): string[] {
   const major = schools.find((s) => s.major)?.major?.label;
   const majorName = major?.toLowerCase();
 
+  const two = schools.length === 2;
   const cheap = leader(schools, (s) => s.cost, 1000, true);
-  if (cheap) out.push(`${shortName(cheap.school.name)} costs about ${roughly(cheap.difference)} less a year${schools.length > 2 ? " than the next cheapest" : ""}.`);
-
   const byMajor = major ? leader(schools, (s) => (s.major?.offered ? s.major.earnings : null), 3000) : null;
   const paid = byMajor ?? leader(schools, (s) => s.earnings, 3000);
-  if (paid) out.push(`${shortName(paid.school.name)} graduates earn more${byMajor ? ` in ${majorName}` : ""}.`);
+  const inMajor = byMajor ? `${majorName} ` : "";
 
-  if (out.length < 2) {
+  if (cheap) {
+    const than = two ? shortName(cheap.next.name) : "the next cheapest";
+    const costs = `${shortName(cheap.school.name)} costs about ${roughly(cheap.difference)} less a year than ${than}`;
+    // One sentence whenever it can carry both facts, so no name is said twice.
+    if (paid?.school === cheap.school) out.push(`${costs}, and its ${inMajor}graduates earn ${two ? "more" : "the most"}.`);
+    else if (paid && two) out.push(`${costs}, whose ${inMajor}graduates earn more.`);
+    else out.push(`${costs}.`);
+  }
+  if (paid && paid.school !== cheap?.school && !(cheap && two)) {
+    out.push(`${shortName(paid.school.name)} graduates earn more${byMajor ? ` in ${majorName}` : ""}.`);
+  }
+
+  if (!cheap || !paid) {
     const finish = leader(schools, (s) => s.graduation, 0.05);
     if (finish) out.push(`More students finish their degree at ${shortName(finish.school.name)}.`);
   }

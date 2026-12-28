@@ -29,4 +29,4 @@ const PLAIN: Record<string, string> = {
   "5213": "Business Analytics and Management Science",
 };
 
-export const programName = ({ cip4, title }: { cip4: string; title: string }) => PLAIN[cip4] ?? title.replace(/, General$/, "");
+export const programName = ({ cip4, title }: { cip4: string; title: string }) => PLAIN[cip4] ?? title.replace(/, General$/, "").replace(/^(.+), Other$/, "Other $1");

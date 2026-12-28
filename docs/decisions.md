@@ -98,12 +98,20 @@ does not contain working codes, and there is no email to lose or breach. The cos
 code cannot be recovered, which the UI says plainly.
 
 Writes carry the version they were based on, so two devices cannot silently overwrite each other.
+When they do collide, the browser merges three ways, using the last copy it exchanged with the
+server: a change made on one side wins, a school removed here but edited there is kept, and notes
+edited on both keep both texts. If the same field changed on both, this device wins. The merge is a
+pure function with its own tests (`apps/web/lib/sync.ts`).
+
+*The alternative* was last-write-wins, which is less code and loses a student's notes the first time
+they edit on a phone and a laptop on the same day.
 
 ## D11. Share links never reach the server
 
 A shared list is compressed into the URL fragment, the part after `#`, which browsers do not send
 to servers. Sharing needs no storage, no expiry, and no access control. Scores, income, notes,
-and aid offers are left out of the link.
+and aid offers are left out of the link. Someone adding schools from a shared list gets them as
+"Considering", because the sender's application status is not theirs.
 
 ## D12. Award letters are compared in the browser
 
@@ -116,6 +124,9 @@ behind them.
 Usage counts are worth having; profiles of teenagers are not. A visitor is a keyed hash of IP
 address and browser that changes daily, so visits can be counted within a day but not linked
 across days. There are no cookies and no third-party scripts.
+
+The cost is undercounting: thirty identical Chromebooks behind one school address look like one
+visitor. An honest undercount is better than an identifier.
 
 ## D14. Tests run against the real thing
 

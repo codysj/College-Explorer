@@ -26,7 +26,7 @@ async function seed(page: Page, list: ListItem[], student: object | null = null)
 }
 
 const row = (page: Page, name: RegExp) => page.getByRole("main").getByRole("listitem", { name });
-const open = (page: Page, name: RegExp) => row(page, name).getByText("Plan, checklist, and notes").click();
+const open = (page: Page, name: RegExp) => row(page, name).getByRole("button", { name: /Plan, checklist, and notes/ }).click();
 
 async function add(page: Page, query: string, option: RegExp) {
   await page.getByRole("combobox", { name: "Add a college" }).fill(query);
@@ -65,6 +65,16 @@ test("a list of long shots is told so, with a way to fix it", async ({ page }) =
   await expect(page.getByText("All two of your colleges are reaches. Add two or three likely colleges")).toBeVisible();
   await expect(page.getByText("because you haven’t added test scores")).toBeVisible();
   await expect(page.getByRole("link", { name: "Find likely colleges" })).toHaveAttribute("href", "/explore?chances=likely");
+});
+
+test("an acceptance counts as in, and a complete letter shows its price", async ({ page }) => {
+  const offer = { cost_of_attendance: 30_000, grants: 12_000, work_study: null, federal_loans: null, parent_loans: null, private_loans: null, renewable_years: 4 };
+  await seed(page, [item(HARVARD, "Harvard University", { status: "accepted", offer }), item(STANFORD, "Stanford University", { status: "accepted" })]);
+  const balance = page.getByRole("region", { name: "Balance check" });
+  await expect(balance.getByRole("heading", { name: /2\s*In/ })).toBeVisible();
+  await expect(balance.getByRole("heading", { name: /0\s*Reach/ })).toBeVisible();
+  await expect(row(page, /Harvard/)).toContainText("Your letter: $18,000 a year after grants");
+  await expect(row(page, /Stanford/).getByRole("link", { name: "Add your award letter" })).toBeVisible();
 });
 
 test("deadlines are counted down and exported to a calendar", async ({ page }) => {

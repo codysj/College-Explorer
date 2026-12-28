@@ -5,7 +5,7 @@ import { useState } from "react";
 import { outOfTen } from "@/components/school/describe";
 import { KeepAnswers, usePersonal } from "@/components/school/personal";
 import { BandBadge, RangeBar, Stat } from "@/components/ui/data";
-import { NumberInput } from "@/components/ui/form";
+import { Input } from "@/components/ui/form";
 import { Term } from "@/components/ui/term";
 import { percent } from "@/lib/format";
 import type { Chance, SchoolProfile, ScoreRange, TestPolicy } from "@/types/api";
@@ -90,20 +90,23 @@ function Score({ test, range, min, max, floor, note }: {
   const field = test === "SAT" ? "sat" : "act";
   const saved = student?.[field] ?? null;
   // What is in the box while it is not yet a possible score. Only a possible one is used.
-  const [typed, setTyped] = useState<number | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-6 border-b border-rule py-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
       <div onFocus={() => setLeft(false)} onBlur={() => setLeft(true)}>
-        <NumberInput
+        <Input
           label={`Your ${test}`}
-          value={typed ?? saved}
-          onValue={(value) => {
+          inputMode="numeric"
+          value={typed ?? saved ?? ""}
+          onChange={(event) => {
+            const text = event.target.value.replace(/\D/g, "").slice(0, 4);
+            const value = text === "" ? null : Number(text);
             const possible = value === null || (value >= min && value <= max);
-            setTyped(possible ? null : value);
+            setTyped(possible ? null : text);
             tryOut({ [field]: possible ? value : null });
           }}
-          error={typed !== null && (left || typed > max) ? `${min} to ${max}` : undefined}
+          error={typed !== null && (left || Number(typed) > max) ? `${min} to ${max}` : undefined}
         />
       </div>
       <div>

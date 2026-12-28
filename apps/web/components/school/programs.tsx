@@ -48,7 +48,7 @@ export function Programs({ programs, majors }: { programs: SchoolProfile["progra
   // One scale however the list is sorted or filtered, so a bar never changes length.
   const scale = Math.max(1, ...rows.flatMap((row) => (row.earnings === null ? [] : [row.earnings, row.earnings_national ?? 0])));
   const major = card?.major;
-  const mine = major?.offered ? { key: "mine", name: major.label, earnings: major.earnings, earnings_national: major.earnings_national, debt: major.debt } : null;
+  const mine = major?.offered ? { key: "mine", name: major.label, earnings: major.earnings ?? null, earnings_national: major.earnings_national ?? null, debt: major.debt ?? null } : null;
 
   if (!rows.length) return <p className="border-y border-rule py-8">This college hasn’t published a list of its bachelor’s programs.</p>;
 
@@ -114,7 +114,7 @@ export function Programs({ programs, majors }: { programs: SchoolProfile["progra
 
 function ProgramRow({ row, scale, mine }: { row: Omit<Row, "search">; scale: number; mine?: boolean }) {
   const { name, earnings, earnings_national: national, debt } = row;
-  const bar = <TickBar value={earnings ?? null} national={national} max={scale} mine={mine} />;
+  const bar = <TickBar value={earnings} national={national} max={scale} mine={mine} />;
   return (
     <tr className={cn("border-t border-rule", mine && "border-b-2 border-b-pen")}>
       <th scope="row" className="py-3 pr-4 align-top font-semibold sm:py-2.5 sm:align-middle">
@@ -123,15 +123,15 @@ function ProgramRow({ row, scale, mine }: { row: Omit<Row, "search">; scale: num
         {/* On a phone the other columns sit under the name. */}
         <span className="mt-2 block sm:hidden">{bar}</span>
         <span className="mt-1.5 block text-xs font-normal text-ink-soft sm:hidden">
-          Nationwide {money(national)}{debt != null && ` · Debt ${money(debt)}`}
+          <TickKey>Nationwide {money(national)}</TickKey>{debt !== null && <span className="ml-4">Debt {money(debt)}</span>}
         </span>
       </th>
       <td className="hidden pr-4 sm:table-cell"><span className="sr-only">{money(national)}</span>{bar}</td>
-      <td className={cn("py-3 text-right align-top sm:py-2.5 sm:align-middle", earnings == null ? "text-sm text-ink-soft" : cn("font-display text-lg font-bold", mine && "text-pen"))}>
-        {earnings == null ? UNKNOWN : money(earnings)}
-        {national != null && <span className="hidden whitespace-nowrap font-sans text-xs font-normal text-ink-soft sm:block" aria-hidden>US {money(national)}</span>}
+      <td className={cn("py-3 text-right align-top sm:py-2.5 sm:align-middle", earnings === null ? "text-sm text-ink-soft" : cn("font-display text-lg font-bold", mine && "text-pen"))}>
+        {earnings === null ? UNKNOWN : money(earnings)}
+        {national !== null && <span className="hidden whitespace-nowrap font-sans text-xs font-normal text-ink-soft sm:block" aria-hidden>US {money(national)}</span>}
       </td>
-      <td className="hidden pl-4 text-right text-sm sm:table-cell">{debt == null ? <span className="text-xs text-ink-soft">{UNKNOWN}</span> : money(debt)}</td>
+      <td className="hidden pl-4 text-right text-sm sm:table-cell">{debt === null ? <span className="text-xs text-ink-soft">{UNKNOWN}</span> : money(debt)}</td>
     </tr>
   );
 }

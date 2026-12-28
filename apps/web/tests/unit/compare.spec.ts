@@ -14,6 +14,13 @@ test("the summary says only what is clearly different", () => {
   expect(tradeoffs([{ ...school, name: "A", cost: 20_000 }, { ...school, name: "B", cost: 20_500 }])).toEqual([]);
   expect(tradeoffs([{ ...school, name: "A", cost: null }, { ...school, name: "B", cost: 9_000 }])).toEqual([]);
   expect(tradeoffs([{ ...school, name: "A-Main Campus", cost: 11_000 }, { ...school, name: "B", cost: 20_000 }])).toEqual([
-    "A costs about $9,000 less a year.",
+    "A costs about $9,000 less a year than B.",
+  ]);
+  const winner = { ...school, name: "A", cost: 11_000, earnings: 80_000 };
+  expect(tradeoffs([winner, { ...school, name: "B", cost: 20_000 }])).toEqual([
+    "A costs about $9,000 less a year than B, and its graduates earn more.",
+  ]);
+  expect(tradeoffs([{ ...school, name: "A", cost: 11_000 }, { ...school, name: "B", cost: 20_000, earnings: 80_000 }])).toEqual([
+    "A costs about $9,000 less a year than B, whose graduates earn more.",
   ]);
 });

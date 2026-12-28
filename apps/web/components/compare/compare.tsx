@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 
 import { best, shortName, tradeoffs } from "@/components/compare/logic";
 import { useSchools } from "@/components/compare/use-schools";
+import { Marked } from "@/components/compare/marked";
 import { SchoolSearch } from "@/components/school-search";
 import { Button, IconButton, LinkButton } from "@/components/ui/button";
 import { BandBadge, RangeBar } from "@/components/ui/data";
@@ -179,7 +180,7 @@ function Tradeoffs({ shown }: { shown: Shown }) {
     name: card.name, cost: card.cost.amount ?? null, graduation: card.graduation_rate,
     earnings: card.median_earnings, major: card.major,
   })));
-  return lines.length ? <p className="mt-3 max-w-[46rem] font-display text-xl font-semibold">{lines.join(" ")}</p> : null;
+  return lines.length ? <p className="mt-3 max-w-[46rem] font-display text-xl font-semibold"><Marked>{lines.join(" ")}</Marked></p> : null;
 }
 
 type Row = { label: ReactNode; cells: ReactNode[]; wins?: boolean[]; word?: "Lowest" | "Highest" };
@@ -260,6 +261,7 @@ function Table({ shown, remove, hasZip, hasScore, sat, act, budget, hasMajor }: 
         {
           label: <>{useSat ? "SAT" : "ACT"}, <Term k="middle_half">middle half</Term></>,
           cells: fromProfile((p) => {
+            if (p.admissions.test_policy === "not_considered") return <span className="text-ink-soft">Doesn’t look at scores</span>;
             const range = testRange(p, useSat);
             return <RangeBar label={useSat ? "SAT" : "ACT"} low={range?.low ?? null} high={range?.high ?? null} min={useSat ? 600 : 10} max={useSat ? 1600 : 36} you={useSat ? sat : act} />;
           }),
@@ -284,7 +286,7 @@ function Table({ shown, remove, hasZip, hasScore, sat, act, budget, hasMajor }: 
               return (
                 <span key={c.school_id}>
                   <Value>{money(m.earnings)}</Value>
-                  <Note>{diff === null ? null : `${money(Math.abs(diff))} ${diff >= 0 ? "above" : "below"} the national median for the major`}</Note>
+                  <Note>{diff === null ? null : `${money(Math.abs(diff))} ${diff >= 0 ? "above" : "below"} national median`}</Note>
                 </span>
               );
             }),

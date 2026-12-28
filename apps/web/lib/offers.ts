@@ -1,4 +1,5 @@
 import type { Offer } from "@/lib/workspace";
+import type { SchoolProfile, StudentProfile } from "@/types/api";
 
 /*
  * Award letter arithmetic (docs/decisions.md D12). It runs on the device and nothing is sent.
@@ -157,4 +158,20 @@ function loanFlags({ federal_loans, parent_loans }: Offer): OfferFlag[] {
     }
   }
   return flags;
+}
+
+export type Estimate = { amount: number; note: string } | null;
+
+/** Our published yearly cost, moved to out-of-state tuition where that applies. */
+export function estimateCost(profile: SchoolProfile | undefined, student: StudentProfile | null): Estimate {
+  if (!profile) return null;
+  const { cost_of_attendance: cost, tuition_in_state: inState, tuition_out_of_state: outState } = profile.costs;
+  if (cost === null) return null;
+  const year = profile.reporting_years.cost ? ` for ${profile.reporting_years.cost}` : "";
+  if (profile.control === "private") return { amount: cost, note: `published cost${year}` };
+  const home = student?.home_state;
+  if (!home) return { amount: cost, note: `published in-state cost${year}. Out of state costs more; tell us your home state` };
+  if (home === profile.state) return { amount: cost, note: `published in-state cost${year}` };
+  if (inState === null || outState === null) return null;
+  return { amount: cost + Math.max(0, outState - inState), note: `published cost${year}, with out-of-state tuition added` };
 }

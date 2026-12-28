@@ -61,8 +61,8 @@ export function RateRow({ label, note, rate, national }: { label: ReactNode; not
         <p className="text-sm text-ink-soft">{note}</p>
       </div>
       <div className="order-last col-span-2 sm:order-none sm:col-span-1">
-        <TickBar value={rate} national={national} max={1} />
-        <p className="mt-1.5 text-xs text-ink-soft">National median {percent(national)}</p>
+        {rate !== null && <TickBar value={rate} national={national} max={1} className="mb-1.5" />}
+        <p className="text-xs text-ink-soft">National median {percent(national)}</p>
       </div>
       <p className={cn("text-right", rate === null ? "text-sm text-ink-soft" : "font-display text-2xl font-bold tabular-nums")}>
         {rate === null ? UNKNOWN : percent(rate)}

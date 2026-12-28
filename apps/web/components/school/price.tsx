@@ -32,10 +32,10 @@ function priceList({ costs, control, state }: Props, homeState: string | null) {
   return { away, added, average: total(average), sticker: total(costs.cost_of_attendance), total, tooFew, known };
 }
 
-type Props = { costs: Costs; control: SchoolProfile["control"]; state: string; national: SchoolProfile["national"]; years: Record<string, string> };
+type Props = { costs: Costs; control: SchoolProfile["control"]; state: string; national: SchoolProfile["national"]; grantYear: string };
 
 export function Price(props: Props) {
-  const { costs, control, state, national, years } = props;
+  const { costs, control, state, national, grantYear } = props;
   const { student, tryOut } = usePersonal();
   const homeState = student?.home_state ?? null;
   const income = student?.income ?? null;
@@ -52,7 +52,7 @@ export function Price(props: Props) {
           {costs.cost_of_attendance === null ? "Ask its financial aid office before you apply." : `Its sticker price is ${money(costs.cost_of_attendance)} a year.`}
         </p>
         <Calculator url={costs.price_calculator_url} />
-        <Extras costs={costs} national={national} years={years} />
+        <Extras {...props} />
       </>
     );
   }
@@ -104,7 +104,7 @@ export function Price(props: Props) {
                   {price !== null && base !== null && (
                     <>
                       <span className={cn("rounded-r-sm", chosen ? "bg-pen" : "bg-line")} style={{ width: `${(base / scale) * 100}%` }} />
-                      {added! > 0 && <span className="rounded-r-sm bg-ink" style={{ width: `${(added! / scale) * 100}%` }} />}
+                      {added! > 0 && <span className="rounded-r-sm bg-ink-soft" style={{ width: `${(added! / scale) * 100}%` }} />}
                     </>
                   )}
                 </span>
@@ -120,7 +120,7 @@ export function Price(props: Props) {
       {added !== null && added > 0 && (
         <p aria-hidden className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-soft">
           <Swatch className="bg-line">what {place} residents pay</Swatch>
-          <Swatch className="bg-ink">out-of-state tuition, {money(added)}</Swatch>
+          <Swatch className="bg-ink-soft">out-of-state tuition, {money(added)}</Swatch>
         </p>
       )}
       <div role="status" className="mt-5 text-lg">
@@ -128,7 +128,7 @@ export function Price(props: Props) {
       </div>
       <KeepAnswers className="mt-4" />
       <Calculator url={costs.price_calculator_url} />
-      <Extras costs={costs} national={national} years={years} />
+      <Extras {...props} />
     </>
   );
 }
@@ -180,12 +180,12 @@ function Calculator({ url }: { url: string | null }) {
   );
 }
 
-function Extras({ costs, national, years }: Pick<Props, "costs" | "national" | "years">) {
+function Extras({ costs, control, state, national, grantYear }: Props) {
   const payment = costs.median_debt === null ? null : monthlyPayment(costs.median_debt, FEDERAL_LOAN_RATE.rate);
   return (
     <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-3">
-      <Stat label="Average price, all incomes" value={money(costs.net_price)} context={`National median ${money(national.net_price)}`} />
-      <Stat label={<Term k="grant">Average grant</Term>} value={money(costs.average_grant)} context="For first-year students who got one" year={/\d{4}/.exec(years.average_grant ?? "")?.[0]} />
+      <Stat label="Average price, all incomes" value={money(costs.net_price)} context={`${control === "public" && costs.net_price !== null ? `For ${STATE_NAME[state]} residents. ` : ""}National median ${money(national.net_price)}`} />
+      <Stat label={<Term k="grant">Average grant</Term>} value={money(costs.average_grant)} context={`For first-year students who got one, ${grantYear} data`} />
       <Stat
         label="Typical debt at graduation"
         value={money(costs.median_debt)}

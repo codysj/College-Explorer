@@ -406,7 +406,9 @@ def _derive(
 ) -> School:
     stored = {field: row[field] for field in STORED_FIELDS} | {"name": name}
     # Curated first; the federal list repeats some of them with different punctuation.
-    unique = {normalize(nickname): nickname for nickname in reversed((*extra_nicknames, *(row["nicknames"] or ())))}
+    # The release has "NA" turned into "null" inside a few names ("USnull"). Those are not names.
+    published = [nickname for nickname in row["nicknames"] or () if "null" not in nickname]
+    unique = {normalize(nickname): nickname for nickname in reversed((*extra_nicknames, *published))}
     stored["nicknames"] = tuple(reversed(unique.values()))
     stored["focus"] = tuple(row["focus"] or ())
     programs = sorted(programs, key=lambda p: (p.earnings is None, -(p.earnings or 0), p.title))

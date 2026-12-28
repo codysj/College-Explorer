@@ -6,7 +6,7 @@ tools:
   - Read
 ---
 
-From the repo root, you run `python -m pytest apps/api/tests/test_ranking_service.py apps/api/tests/test_ranking_snapshot.py -v` and report results.
+From the repo root, you run `python -m pytest apps/api/tests/test_ranking.py apps/api/tests/test_personal.py -v` and report results.
 
 For each failure, cite:
 1. The file and line number (file:line)

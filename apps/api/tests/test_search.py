@@ -212,3 +212,8 @@ def test_curated_nicknames_belong_to_the_schools_they_name(corpus: Corpus, rows:
         school = corpus.by_id[int(unitid)]
         assert official[school.id] == entry["name"]
         assert {normalize(n) for n in entry["nicknames"]} <= {normalize(n) for n in school.nicknames}
+
+
+def test_no_nickname_is_a_data_error(corpus: Corpus) -> None:
+    assert not [name for school in corpus.schools for name in school.nicknames if "null" in name]
+    assert "USNA" in corpus.by_id[164155].nicknames
