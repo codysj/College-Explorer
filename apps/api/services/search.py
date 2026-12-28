@@ -1,8 +1,10 @@
 from collections.abc import Callable
+from statistics import fmean
 from typing import Any
 
 from schemas.search import (
     Chance,
+    HomePoint,
     MajorOutcome,
     MapPoint,
     SchoolCard,
@@ -12,8 +14,8 @@ from schemas.search import (
     SearchResponse,
     SortKey,
 )
-from services.corpus import Corpus, School, normalize
-from services.personal import Personal, Viewer, cost_estimate, explain_chance
+from services.corpus import Corpus, School, normalize, spellings
+from services.personal import Personal, Viewer, cost_estimate, explain_chance, miles_between
 from services.ranking import RANKING_VERSION, Ranker, Scored, rank_key
 
 # True: passes. False: fails. None: the school does not publish what the filter needs.
@@ -66,6 +68,7 @@ def search(corpus: Corpus, request: SearchRequest) -> SearchResponse:
             for school, personal in ordered
             if school.latitude is not None and school.longitude is not None
         ] if request.include_points else None,
+        home=HomePoint(latitude=viewer.home[0], longitude=viewer.home[1]) if request.include_points and viewer.home else None,
         page=request.page,
         page_size=request.page_size,
         total=len(ordered),
@@ -85,8 +88,8 @@ def build_checks(viewer: Viewer, filters: SearchFilters) -> list[Check]:
     if f.school_ids is not None:
         ids = frozenset(f.school_ids)
         checks.append(lambda s, p: s.id in ids)
-    if name := normalize(f.name):
-        checks.append(lambda s, p: matches_name(s, name))
+    if names := spellings(f.name):
+        checks.append(lambda s, p: any(matches_name(s, name) for name in names))
     elif f.name.strip():
         checks.append(lambda s, p: False)  # Only punctuation: nothing is called that.
     member(f.states, lambda s: s.state)
@@ -97,6 +100,14 @@ def build_checks(viewer: Viewer, filters: SearchFilters) -> list[Check]:
     if f.major:
         # A school with no program rows did not report; it is unknown, not empty.
         checks.append(lambda s, p: f.major in s.majors if s.programs else None)
+    if f.near:
+        center = city_center(viewer.corpus, f.near)
+        if center is None:
+            raise UnknownCity(f'No college in "{f.near}". Name a city that has one, like "Boston, MA".')
+        checks.append(lambda s, p: (
+            None if s.latitude is None or s.longitude is None
+            else miles_between(center[1], (s.latitude, s.longitude)) <= f.near_miles
+        ))
     if f.chances:
         bands = frozenset(f.chances)
         checks.append(lambda s, p: None if p.band == "unknown" and "unknown" not in bands else p.band in bands)
@@ -118,6 +129,24 @@ def build_checks(viewer: Viewer, filters: SearchFilters) -> list[Check]:
             lambda s, p: None if s.test_policy == "unknown" else s.test_policy in ("considered", "not_considered")
         )
     return checks
+
+
+class UnknownCity(ValueError): ...
+
+
+def city_center(corpus: Corpus, place: str) -> tuple[str, tuple[float, float]] | None:
+    """("Boston, MA", the middle of its colleges). Without a state, the one where the most students are."""
+    city, _, state = place.partition(",")
+    found: dict[str, list[School]] = {}
+    for school in corpus.schools:
+        if school.search_city == normalize(city) and school.latitude is not None and school.longitude is not None:
+            found.setdefault(school.state, []).append(school)
+    wanted = state.strip().upper()
+    if not found or (wanted and wanted not in found):
+        return None
+    chosen = wanted or max(found, key=lambda code: (sum(s.undergraduates or 0 for s in found[code]), code))
+    here = found[chosen]
+    return f"{here[0].city}, {chosen}", (fmean(s.latitude for s in here), fmean(s.longitude for s in here))
 
 
 def matches_name(school: School, query: str) -> bool:
@@ -212,12 +241,7 @@ def major_outcome(viewer: Viewer, school: School) -> MajorOutcome | None:
 
 def suggest(corpus: Corpus, query: str, limit: int) -> list[SchoolSuggestion]:
     """Exact name or nickname, then names starting with the query, then word starts, then anywhere."""
-    text = normalize(query)
-    if not text:
-        return []
-    readings = [text]
-    if text.endswith(" saint"):
-        readings.append(text.removesuffix("saint") + "state")  # "Ohio St" is not a saint.
+    readings = spellings(query)
     ranked = []
     for school in corpus.schools:
         tiers = [tier for reading in readings if (tier := suggestion_tier(school, reading)) is not None]

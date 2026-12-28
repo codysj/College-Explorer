@@ -97,3 +97,10 @@ export function RangeBar({
     </div>
   );
 }
+
+/** A ballpoint circle around the one number the student picked. The parent must be `relative`. */
+export const PenLoop = () => (
+  <svg aria-hidden viewBox="0 0 100 40" preserveAspectRatio="none" className="pointer-events-none absolute -inset-x-3 -inset-y-1 h-[calc(100%+8px)] w-[calc(100%+24px)] overflow-visible">
+    <path d="M78 5C58-1 22 0 8 10-6 21 6 36 38 38c34 2 60-4 60-18C98 7 70 2 40 4" fill="none" stroke="var(--pen)" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+  </svg>
+);

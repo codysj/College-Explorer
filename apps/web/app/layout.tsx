@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Public_Sans } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { SyncAgent } from "@/components/list/sync-agent";
 import { LoopMark } from "@/components/logo";
 import { AnswersLink, CountVisit, HeaderSearch, TabBar, ThemeToggle, TopNav } from "@/components/shell";
 import { Toaster } from "@/components/ui/toast";
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <TabBar />
         <Toaster />
         <CountVisit />
+        <SyncAgent />
       </body>
     </html>
   );

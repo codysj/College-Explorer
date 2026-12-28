@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from api.deps import get_db
+from api.deps import get_corpus, get_db
 from core.rate_limit import RateLimit, require_analytics_token
 from repositories.analytics import AnalyticsRepository
 from schemas.analytics import EventCreate, UsageSummary
 from services.analytics import record_event, usage_summary
+from services.corpus import Corpus
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -26,5 +27,7 @@ def create_event(event: EventCreate, request: Request, db: Session = Depends(get
     dependencies=[Depends(require_analytics_token)],
     summary="Daily visitors and event totals (operator only)",
 )
-def summary(days: int = Query(default=30, ge=1, le=365), db: Session = Depends(get_db)) -> UsageSummary:
-    return usage_summary(AnalyticsRepository(db), days)
+def summary(
+    days: int = Query(default=30, ge=1, le=365), db: Session = Depends(get_db), corpus: Corpus = Depends(get_corpus)
+) -> UsageSummary:
+    return usage_summary(AnalyticsRepository(db), corpus, days)

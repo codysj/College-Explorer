@@ -594,6 +594,25 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HomePoint": {
+        "description": "The middle of the student's three-digit ZIP area, not an address.",
+        "properties": {
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "HomePoint",
+        "type": "object"
+      },
       "Insight": {
         "properties": {
           "category": {
@@ -1058,6 +1077,10 @@
       },
       "ReadyResponse": {
         "properties": {
+          "data_version": {
+            "title": "Data Version",
+            "type": "string"
+          },
           "database": {
             "const": "ok",
             "title": "Database",
@@ -1077,6 +1100,7 @@
         "required": [
           "status",
           "database",
+          "data_version",
           "timestamp"
         ],
         "title": "ReadyResponse",
@@ -1640,6 +1664,27 @@
             "title": "Name",
             "type": "string"
           },
+          "near": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A city with a college in it, as \"Boston, MA\".",
+            "title": "Near"
+          },
+          "near_miles": {
+            "default": 25,
+            "description": "Radius around `near`. Ignored without it.",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Near Miles",
+            "type": "integer"
+          },
           "regions": {
             "items": {
               "enum": [
@@ -1794,6 +1839,17 @@
           "excluded_for_missing_data": {
             "title": "Excluded For Missing Data",
             "type": "integer"
+          },
+          "home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomePoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With include_points, when student.home_zip3 is known."
           },
           "page": {
             "title": "Page",
@@ -2440,6 +2496,7 @@
         "properties": {
           "base_version": {
             "description": "The version this edit started from. 0 when creating.",
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Base Version",
             "type": "integer"
@@ -2462,7 +2519,7 @@
     }
   },
   "info": {
-    "description": "Deterministic college ranking, search, and decision-support API.",
+    "description": "Find, afford, and choose a college. Deterministic ranking over federal data.",
     "title": "College Exploration API",
     "version": "0.3.0"
   },
@@ -2608,7 +2665,7 @@
     },
     "/ready": {
       "get": {
-        "description": "Checks whether the API can open a database session and execute a lightweight query.",
+        "description": "Checks the database and names the data release being served.",
         "operationId": "ready_ready_get",
         "responses": {
           "200": {

@@ -15,7 +15,11 @@ PHRASES = {
     "i want to study business in texas under $15,000 a year": {"major": "business", "states": ["TX"], "max_cost": 15_000},
     "less than $25,000": {"max_cost": 25_000},
     "big state university in Ohio": {"sizes": ["large"], "controls": ["public"], "states": ["OH"]},
+    # Liberal arts is a kind of college unless someone says major or degree
     "small liberal arts college in vermont": {"sizes": ["small"], "controls": ["private"], "states": ["VT"]},
+    "small liberal arts near boston": {"sizes": ["small"], "controls": ["private"], "near": "Boston, MA"},
+    "major in liberal arts": {"major": "liberal-arts"},
+    "liberal arts degree": {"major": "liberal-arts"},
     # Two-letter codes that are also words
     "psychology or biology in oregon": {"major": "psychology", "states": ["OR"]},
     "nursing in PA": {"major": "nursing", "states": ["PA"]},
@@ -27,8 +31,17 @@ PHRASES = {
     "nursing in west virginia": {"major": "nursing", "states": ["WV"]},
     "colleges in new mexico": {"states": ["NM"]},
     "washington dc": {"states": ["DC"]},
-    "western washington": {"states": ["WA"]},
+    "nursing in western washington": {"major": "nursing", "states": ["WA"]},
     "kansas city": {"name": "kansas city"},
+    "colleges in Ohio": {"states": ["OH"]},
+    "Ohio": {"states": ["OH"]},
+    # Cities are a radius, because many of a city's colleges sit just outside it
+    "colleges in boston": {"near": "Boston, MA"},
+    "nursing near columbus ohio": {"major": "nursing", "near": "Columbus, OH"},
+    "near springfield, il": {"near": "Springfield, IL"},
+    "near new york": {"near": "New York, NY"},
+    "within 50 miles of chicago": {"near": "Chicago, IL", "near_miles": 50},
+    "CS degree in the Bay Area": {"major": "computer-science", "near": "San Francisco, CA", "near_miles": 50},
     "ohio or michigan": {"states": ["OH", "MI"]},
     "test optional schools in new england": {"test_optional": True, "states": ["CT", "ME", "MA", "NH", "RI", "VT"]},
     "mid-size public universities in the south": {"sizes": ["medium"], "controls": ["public"], "states": SOUTH},
@@ -39,6 +52,11 @@ PHRASES = {
     "washington state": {"name": "washington state"},
     "georgia tech": {"name": "georgia tech"},
     "ucla": {"name": "ucla"},
+    "ohio st": {"name": "ohio st"},
+    "nursing at penn st": {"name": "penn st", "major": "nursing"},
+    "boston college": {"name": "boston college"},
+    "texas tech": {"name": "texas tech"},
+    "miami university": {"name": "miami university"},
     "boston": {"name": "boston"},
     # Rates, sizes, and settings
     "graduation rate over 80%": {"min_graduation_rate": 0.8},
@@ -76,20 +94,12 @@ def test_phrase_becomes_sort(corpus: Corpus, phrase: str, sort: str | None) -> N
     assert interpret(corpus, phrase).sort == sort
 
 
-def test_near_a_city_is_a_radius_and_never_crosses_the_country(corpus: Corpus) -> None:
-    result = interpret(corpus, "women's colleges near boston")
-    assert [t.label for t in result.terms][1] == "Within 25 miles of Boston, MA"
-    schools = [corpus.by_id[i] for i in result.filters.school_ids]
-    assert {s.state for s in schools} <= {"MA", "NH", "RI"} and "Harvard University" in {s.name for s in schools}
-    # The state named next to it picks between cities of the same name.
-    ohio = interpret(corpus, "near springfield ohio").filters.school_ids
-    assert {corpus.by_id[i].state for i in ohio} == {"OH"}
-
-
-def test_crowded_cities_keep_the_nearest_and_say_so(corpus: Corpus) -> None:
-    result = interpret(corpus, "business in new york city")
-    assert len(result.filters.school_ids) == 60
-    assert result.terms[1].label == "The 60 colleges nearest New York, NY"
+def test_each_word_says_how_it_was_read(corpus: Corpus) -> None:
+    terms = interpret(corpus, "small liberal arts near boston").terms
+    assert [(t.text, t.label) for t in terms] == [
+        ("small liberal arts", "Small private colleges, the closest match to “liberal arts college”"),
+        ("near boston", "Within 25 miles of Boston, MA"),
+    ]
 
 
 def test_cheap_means_the_cheapest_third_today(corpus: Corpus) -> None:
@@ -100,7 +110,7 @@ def test_cheap_means_the_cheapest_third_today(corpus: Corpus) -> None:
 
 @pytest.mark.parametrize(
     "phrase",
-    ["hogwarts", "nursing or biology", "division iii schools", "private, not religious", "1200 sat nursing", "in-state tuition in Ohio"],
+    ["hogwarts", "nursing or biology", "near boston or near chicago", "division iii schools", "private, not religious", "1200 sat nursing", "in-state tuition in Ohio"],
 )
 def test_words_that_changed_nothing_are_reported(corpus: Corpus, phrase: str) -> None:
     assert any(term.label.startswith(NOT_USED) for term in interpret(corpus, phrase).terms)

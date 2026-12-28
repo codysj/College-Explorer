@@ -14,29 +14,28 @@ from services.personal import Viewer
 from services.ranking import CATEGORIES, NEUTRAL, Ranker
 from services.search import search
 
-# Nine students a counselor might meet, and what they see first. A change here means the ranking
+# Students a counselor might meet, and what they see first. A change here means the ranking
 # or the data moved: read the new list as a counselor would before accepting it.
 PERSONAS: dict[str, tuple[dict, list[str]]] = {
     "ohio nursing student on a budget": (
         {"major": "nursing", "home_state": "OH", "home_zip3": "432", "income": "30-48k", "sat": 1080,
          "max_distance_miles": 150, "max_annual_cost": 18_000},
-        ["Mount Carmel College of Nursing", "Ohio State University-Main Campus", "Otterbein University",
-         "Kettering College", "Ohio University-Main Campus"],
+        ["Mount Carmel College of Nursing", "Otterbein University", "Kettering College", "Ohio University", "Ursuline College"],
     ),
     "texas computer science": (
         {"major": "computer-science", "home_state": "TX", "home_zip3": "787", "income": "110k+", "sat": 1480},
-        ["The University of Texas at Austin", "The University of Texas at Dallas", "The University of Texas at San Antonio",
-         "Texas A&M University-College Station", "University of Houston"],
+        ["The University of Texas at Austin", "The University of Texas at San Antonio", "The University of Texas at Dallas",
+         "Texas A&M University, College Station", "University of Houston"],
     ),
     "undecided, only the state": (
         {"home_state": "PA"},
-        ["Lehigh University", "Holy Family University", "University of Pittsburgh-Pittsburgh Campus",
+        ["Lehigh University", "Holy Family University", "University of Pittsburgh, Pittsburgh Campus",
          "Villanova University", "Bucknell University"],
     ),
     "first-generation in mississippi": (
         {"home_state": "MS", "home_zip3": "392", "income": "0-30k", "act": 20, "max_annual_cost": 10_000},
-        ["University of Tulsa", "University of Mississippi", "Milwaukee School of Engineering",
-         "Saint Johns University", "Ferris State University"],
+        ["University of Mississippi", "Southern Illinois University, Carbondale", "Christian Brothers University",
+         "Belhaven University", "Southern Illinois University Edwardsville"],
     ),
     "boston film": (
         {"major": "film", "home_state": "MA", "home_zip3": "021", "income": "75-110k", "settings": ["city"],
@@ -48,12 +47,12 @@ PERSONAS: dict[str, tuple[dict, list[str]]] = {
         {"home_state": "MT", "home_zip3": "598", "income": "48-75k", "settings": ["rural", "town"],
          "sizes": ["small", "medium"], "regions": ["Mountain"], "weights": {"campus": 3, "location": 3}},
         ["Montana Technological University", "University of Wyoming", "The College of Idaho",
-         "Montana State University-Northern", "Colorado School of Mines"],
+         "Montana State University, Northern", "Colorado School of Mines"],
     ),
     "parent who only cares about cost": (
         {"home_state": "GA", "income": "48-75k",
          "weights": {"cost": 4, "academics": 0, "outcomes": 0, "admissions": 0, "location": 0, "campus": 0}},
-        ["University of Minnesota-Morris", "Wesleyan University", "Smith College", "Wake Forest University",
+        ["University of Minnesota, Morris", "Wesleyan University", "Smith College", "Wake Forest University",
          "Andrews University"],
     ),
     "ambitious pre-med": (
@@ -64,8 +63,8 @@ PERSONAS: dict[str, tuple[dict, list[str]]] = {
     ),
     "california psychology": (
         {"home_state": "CA", "income": "75-110k", "major": "psychology", "sat": 1200},
-        ["University of California-Irvine", "University of California-Santa Barbara", "University of California-San Diego",
-         "University of California-Davis", "California Polytechnic State University-San Luis Obispo"],
+        ["University of California, Irvine", "University of California, Santa Barbara", "University of California, San Diego",
+         "University of California, Davis", "California Polytechnic State University, San Luis Obispo"],
     ),
 }
 STUDENTS = {name: StudentProfile(**answers) for name, (answers, _) in PERSONAS.items()}
@@ -105,6 +104,24 @@ def test_order_is_total_and_repeatable(corpus: Corpus) -> None:
     assert [c.school_id for c in first.results] == [c.school_id for c in second.results]
     shuffled = replace(corpus, schools=tuple(reversed(corpus.schools)))
     assert [c.school_id for c in ranked(shuffled, student).results] == [c.school_id for c in first.results]
+
+
+def test_far_from_home_has_to_be_earned_unless_asked_for(corpus: Corpus) -> None:
+    home = {"home_state": "MS", "home_zip3": "392", "income": "0-30k", "act": 19, "max_annual_cost": 12_000, "major": "business"}
+    top = ranked(corpus, StudentProfile(**home), 8).results
+    assert top[0].state == "MS" and len({card.state for card in top}) > 3, "near, but not always in state"
+    for card in top:
+        if card.distance_miles > 500:
+            assert any("miles from home" in t.text for t in card.fit.tradeoffs), card.name
+    west = ranked(corpus, StudentProfile(**home, regions=["West"]), 8).results
+    assert {card.region for card in west} == {"West"}
+
+
+def test_what_it_costs_and_leads_to_is_said_before_where_it_is(corpus: Corpus) -> None:
+    for student in STUDENTS.values():
+        for card in ranked(corpus, student).results:
+            leading = [r.category in ("cost", "academics", "outcomes") for r in card.fit.reasons]
+            assert leading == sorted(leading, reverse=True)
 
 
 # Weights

@@ -1,51 +1,55 @@
-# College Exploration Platform
+# College Explorer
 
-Full project spec: docs/SPEC.md (read on demand, not by default)
-Current task tracker: tasks.md (always check before starting work)
-V3 roadmap and priority rationale: docs/roadmap.md (read before starting any V3 task)
+Helps US high-school students find, afford, and choose a four-year college, using federal data.
+
+Why things are the way they are: docs/decisions.md (read before changing behavior)
+Current work: tasks.md (always check before starting work)
 Architecture: docs/architecture.md
+Visual design: docs/design.md (read before touching UI)
 API contract: docs/api-contract.md
 Scoring methodology: docs/scoring-methodology.md
 Data dictionary: docs/data-dictionary.md
+History, including the original spec: docs/archive/
 
 ## Stack
-- Frontend: Next.js App Router + TypeScript + Tailwind + shadcn/ui (apps/web)
+- Frontend: Next.js App Router + TypeScript + Tailwind, own components in components/ui (apps/web)
 - Backend: FastAPI + Pydantic + SQLAlchemy (apps/api)
-- DB: PostgreSQL 16 + pgvector (Docker for dev, RDS for prod)
-- Cache: Redis (Docker for dev)
-- Tests: pytest (backend), Playwright (frontend, unit + journey)
-  - No Vitest/RTL. The frontend logic worth asserting is a handful of pure helpers
-    already exercised through Playwright; a second runner would be config and CI time
-    for coverage that exists. Add it if component-level tests become the bottleneck.
+- DB: PostgreSQL 16 (Docker for dev, Neon planned for prod). School data is read into memory at startup.
+- Tests: pytest (backend), Playwright (frontend: `unit` project for pure functions, `chromium` for journeys)
+  - No Vitest/RTL. The pure helpers run under Playwright's own runner; a second runner would be
+    config and CI time for coverage that exists. Add it if component-level tests become the bottleneck.
 
 ## Commands
 - Web: `cd apps/web && npm run dev | npm run lint | npm run typecheck | npm run build`
-- Web tests: `cd apps/web && npm run test:e2e` (Playwright; starts its own dev server)
+- Web tests: `cd apps/web && npm run test:unit` (no servers), `npm run test:e2e` (needs the API on :8000)
 - API: `cd apps/api && python -m uvicorn main:app --reload`
-- API tests: `python -m pytest apps/api/tests` from the repo root
-- DB: `docker compose up -d postgres redis`
-- Migrations: `cd apps/api && alembic upgrade head`
-- Deploy API: `sam build --template-file infra/aws/template.yaml` then `sam deploy` (runbook: docs/deployment.md)
-- Real data: `python apps/api/scripts/fetch_scorecard.py --api-key "$SCORECARD_API_KEY"`
-- Retrieval eval: `python apps/api/scripts/evaluate_retrieval.py --per-query` (in-process; the production full-text arm needs `DATABASE_URL` and Docker Postgres; labels in `data/evaluation/retrieval_queries.json`)
+- API tests: `python -m pytest apps/api/tests` from the repo root; set `TEST_DATABASE_URL` to include the Postgres ones
+- DB: `docker compose up -d postgres`, then `cd apps/api && alembic upgrade head && python scripts/seed_database.py`
+- Contract change: `python apps/api/scripts/export_openapi.py > apps/web/types/openapi.json`, then `npm run generate:api-types` in apps/web
+- Refresh data: `python apps/api/scripts/fetch_scorecard.py --check` to review, without `--check` to write (needs `SCORECARD_API_KEY`)
+- Search evaluation: `python apps/api/scripts/evaluate_retrieval.py`
+- Load test: `python apps/api/scripts/load_test.py`
+- Deploy: docs/deployment.md
 
 Uses npm (package-lock.json) and a plain venv + requirements.txt. There is no pnpm
 lockfile, pyproject.toml, or uv.lock - do not use `pnpm` or `uv run`.
+Use 127.0.0.1, not localhost, in database URLs: on Windows with Docker each localhost connection takes ~10 s.
 
-## Hard rules (from spec section 3.3)
-- Never build V2 features before V1 is complete and stable
+## Hard rules
 - Never replace deterministic ranking with LLM output
 - Never invent performance numbers — mark as placeholder if not measured
 - Never use string-concatenated SQL; parameterized only
-- Missing data is never zero unless zero is semantically correct
+- Missing data is never zero unless zero is semantically correct, and it never lowers a score
 - All API responses are typed (Pydantic on backend, generated types on frontend)
+- A student's income, scores, notes, offers, and sync code never go in a URL, a log, or an analytics event
 
 ## Conventions
-- Repository pattern: SQL stays in repos/, never in route handlers
-- Cache keys include ranking_version and schema_version
-- Every ranking change requires a bumped ranking_version constant
+- Repository pattern: SQL stays in repositories/, never in route handlers
+- Every ranking change bumps `RANKING_VERSION`, updates docs/scoring-methodology.md, and updates the
+  sample-student snapshot on purpose
 - New endpoints update docs/api-contract.md in the same commit
+- A decision worth arguing about gets an entry in docs/decisions.md
 
-## Definition of done (spec 3.4)
+## Definition of done
 Functional + Technical + Tested + UX-coherent + Documented.
 Don't claim a milestone is done until all five gates pass.

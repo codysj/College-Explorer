@@ -6,22 +6,21 @@ search if some college or city matches them, and are otherwise reported as not u
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
 
 from schemas.search import InterpretedTerm, InterpretResponse, SearchFilters, SortKey
-from services.corpus import STATE_NAMES, ByIdentity, Corpus, normalize
-from services.personal import EVERYONES_REACH_RATE, LIKELY_RATE, REACH_RATE, miles_between
+from services.corpus import STATE_NAMES, ByIdentity, Corpus, normalize, spellings
+from services.personal import EVERYONES_REACH_RATE, LIKELY_RATE, REACH_RATE
 from services.ranking import money
-from services.search import matches_name
+from services.search import city_center, matches_name
 
 # Labels for words that did not become a filter all start with this, so the UI can set them apart.
 NOT_USED = "Not used"
 
 NEAR_HOME_MILES = 100
 NEAR_CITY_MILES = 25
-MAX_IDS = SearchFilters.model_fields["school_ids"].metadata[0].max_length
 
 STATES = {name.lower(): code for code, name in STATE_NAMES.items()} | {
     "washington dc": "DC", "washington d.c.": "DC", "washington, d.c.": "DC", "d.c.": "DC", "district of columbia": "DC",
@@ -116,11 +115,6 @@ class Reading:
         if value not in values:
             values.append(value)
 
-    def only_ids(self, ids: list[int]) -> None:
-        """Two id lists ("Ivy League near Boston") mean the schools on both."""
-        current = self.filters.get("school_ids")
-        self.filters["school_ids"] = ids if current is None else [i for i in current if i in ids]
-
 
 @lru_cache(maxsize=256)
 def compiled(pattern: str) -> re.Pattern[str]:
@@ -170,29 +164,37 @@ def name_index(corpus: ByIdentity) -> tuple[set[str], set[str]]:
 def read_school_names(r: Reading) -> None:
     phrases, acronyms = name_index(ByIdentity(r.corpus))
     tokens = [(m.start(), m.end(), normalize(m.group())) for m in re.finditer(r"[\w&'.]+", r.text)]
-    whole = normalize(r.text)
     for length in range(len(tokens), 0, -1):
         for first in range(len(tokens) - length + 1):
             chosen = tokens[first : first + length]
             name = " ".join(t for *_, t in chosen if t)
-            found = name in phrases or name in acronyms or (length == len(tokens) and _is_name(r.corpus, whole))
-            # "University of Michigan" names a college; "Michigan" alone names a state.
-            found = found or bool(
-                re.fullmatch(r"(?:the )?university of [\w ]+", name) and length >= 3 and _starts_a_name(phrases, name)
+            start, end = chosen[0][0], chosen[-1][1]
+            found = (
+                name in phrases or name in acronyms
+                # Cut short while typing: "nursing at penn st".
+                or (name.endswith(" saint") and f"{name.removesuffix('saint')}state" in phrases)
+                or (length == len(tokens) and _begins_a_name(r, r.text))
+                # "University of Michigan" names a college; "Michigan" alone names a state.
+                or (length >= 3 and re.match(r"(?:the )?university of ", name) and _begins_a_name(r, r.text[start:end]))
             )
             if found and name not in STATE_WORDS:
-                r.filters["name"] = name
-                start, end = chosen[0][0], chosen[-1][1]
+                r.filters["name"] = r.query[start:end]
                 r.take(start, end, f"Named “{r.query[start:end]}”")
                 return
 
 
-def _is_name(corpus: Corpus, text: str) -> bool:
-    return any(text in school.search_names for school in corpus.schools)
-
-
-def _starts_a_name(phrases: set[str], name: str) -> bool:
-    return any(phrase == name or phrase.removeprefix("the ").startswith(f"{name.removeprefix('the ')} ") for phrase in phrases)
+def _begins_a_name(r: Reading, text: str) -> bool:
+    """Whether the words start some college's name, and do not mean something else on their own."""
+    plain, name = _plain(text), normalize(text)
+    # One word is only a name when it is the whole name or nickname: "stanford", not "north".
+    if " " not in name and (name in FILLER or not any(name in school.search_names for school in r.corpus.schools)):
+        return False
+    if plain in AREAS or plain in REGIONS or plain in CITY_ALIASES or plain in major_pattern(ByIdentity(r.corpus))[1]:
+        return False
+    return any(
+        name.removeprefix("the ").startswith(spelling.removeprefix("the "))
+        for spelling in spellings(text) for school in r.corpus.schools for name in school.search_names
+    )
 
 
 # Numbers
@@ -250,13 +252,18 @@ def read_numbers(r: Reading) -> None:
 
 
 def read_liberal_arts(r: Reading) -> None:
-    """A liberal arts college is a kind of college. Liberal arts alone is a major."""
-    def read(match: re.Match[str]) -> str:
+    """Almost always a kind of college. It is the major only when someone says major or degree."""
+    def read(match: re.Match[str]) -> str | None:
+        if match.group("study") or match.group("degree"):
+            return None
         r.add("sizes", "small")
         r.add("controls", "private")
-        return "Liberal arts college, read as small and private"
+        return "Small private colleges, the closest match to “liberal arts college”"
 
-    r.each(words(r"(?:small )?liberal arts(?=\s+(?:colleges?|schools?|universit))", "slacs?", "lacs?"), read)
+    r.each(words(
+        r"(?P<study>(?:major(?:ing)?|degrees?|bachelor'?s?) in |study(?:ing)? )?(?:small |private )*"
+        r"(?:liberal arts(?: and sciences)?(?P<degree> (?:degrees?|majors?|programs?))?(?: (?:colleges?|schools?|universit(?:y|ies)))?|slacs?|lacs?)"
+    ), read)
 
 
 def read_phrases(r: Reading) -> None:
@@ -279,7 +286,7 @@ def read_phrases(r: Reading) -> None:
         return read
 
     def ivy(match: re.Match[str]) -> str:
-        r.only_ids(IVY_LEAGUE)
+        r.filters["school_ids"] = IVY_LEAGUE
         return "The eight Ivy League colleges"
 
     def unusable(reason: str) -> Callable[[re.Match[str]], str]:
@@ -403,6 +410,11 @@ def read_majors(r: Reading) -> None:
 # Places
 
 
+def longest(table: Iterable[str]) -> str:
+    """Alternatives for a pattern, longest first, so "west virginia" is tried before "virginia"."""
+    return "|".join(re.escape(k).replace(r"\ ", r"\s+") for k in sorted(table, key=len, reverse=True))
+
+
 def read_places(r: Reading) -> None:
     read_cities(r)
 
@@ -421,7 +433,6 @@ def read_places(r: Reading) -> None:
         part = re.match(r"(?:in )?(?:\w+ern|central|upstate) ", match.group())
         return f"In {STATE_NAMES[code]}" + (", the whole state" if part else "")
 
-    longest = lambda table: "|".join(re.escape(k).replace(r"\ ", r"\s+") for k in sorted(table, key=len, reverse=True))  # noqa: E731
     # States first, or "West Virginia" is the West plus Virginia. "Kansas City" is a city.
     r.each(rf"(?<![\w-])(?:in )?(?:(?:northern|southern|eastern|western|central|upstate) )?({longest(STATES)})(?![\w-]|\s+(?:city|beach)\b)", state)
     r.each(rf"(?<![\w-])(?:in |on )?(?:the )?({longest(AREAS)})(?![\w-])", area)
@@ -444,62 +455,47 @@ def read_places(r: Reading) -> None:
 
 
 def read_cities(r: Reading) -> None:
-    """"near Boston" is a radius. "in Boston" is a name search, which also covers cities and stays editable.
+    """"in Boston" and "near Boston" are both a radius, since many of a city's colleges sit just outside it.
 
-    "near" is read before states, because "near New York" means the city.
+    Read before states, because "near New York" means the city.
     """
-    cities: dict[str, set[str]] = {}
-    for school in r.corpus.schools:
-        cities.setdefault(school.search_city, set()).add(school.state)
-
     aliases = "|".join(sorted(CITY_ALIASES, key=len, reverse=True))
     r.each(words(f"(?:(?:in|near|around) )?(?:the )?({aliases})(?: area)?"), lambda m: near_city(r, m.group(1)))
 
+    cities: dict[str, set[str]] = {}
+    for school in r.corpus.schools:
+        cities.setdefault(school.search_city, set()).add(school.state)
     for match in list(re.finditer(r"(?<!\w)(in|near|around|close to|outside(?: of)?)\s+(?=[a-z])", r.text)):
         following = list(re.finditer(r"[a-z.']+", r.text[match.end() :].split("\0")[0]))[:4]
         for count in range(len(following), 0, -1):
-            typed = r.text[match.end() : match.end() + following[count - 1].end()]
+            end = match.end() + following[count - 1].end()
+            typed = r.text[match.end() : end]
             states = cities.get(normalize(typed))
-            if not states:
+            if not states or (match.group(1) == "in" and typed in STATES):
                 continue
-            start, end = match.start(), match.end() + following[count - 1].end()
-            place = re.match(r"[,\s]+([a-z]{2,}(?: [a-z]+)?)", r.text[end:])
-            state = next((
-                code for name in ((place.group(1), place.group(1).split()[0]) if place else ())
-                if (code := STATES.get(name) or (name.upper() if name.upper() in states else None)) in states
-            ), None)
-            if match.group(1) != "in":
-                label = near_city(r, typed, state=state)
-                if label:
-                    r.take(start, end, label)
-            elif normalize(typed) not in STATES and "name" not in r.filters:
-                r.filters["name"] = normalize(typed)
-                r.take(start, end, f"In {typed.title()}")
+            # "near Springfield, Ohio" says which Springfield.
+            place = re.match(rf"[,\s]+({longest(STATES)}|[a-z]{{2}})(?![\w-])", r.text[end:])
+            state = STATES.get(place.group(1), place.group(1).upper()) if place else None
+            if state in states:
+                end += place.end()
+            else:
+                state = None
+            if label := near_city(r, typed, state=state):
+                r.take(match.start(), end, label)
             break
 
 
 def near_city(r: Reading, typed: str, miles: int | None = None, state: str | None = None) -> str | None:
     typed = re.sub(r"\s+", " ", typed).strip(" .,")
-    miles = miles or WIDE_AREAS.get(typed, NEAR_CITY_MILES)
-    name = normalize(CITY_ALIASES.get(typed, typed))
-    here = [s for s in r.corpus.schools if s.search_city == name and s.latitude is not None]
-    if not here:
+    name = CITY_ALIASES.get(typed, typed)
+    found = city_center(r.corpus, f"{name}, {state}" if state else name)
+    if found is None:
         return None
-    # Several states have a Springfield. Take the one where the most students are.
-    totals: dict[str, int] = {}
-    for school in here:
-        totals[school.state] = totals.get(school.state, 0) + (school.undergraduates or 0)
-    state = state or max(totals, key=lambda code: (totals[code], code))
-    center = max((s for s in here if s.state == state), key=lambda s: (s.undergraduates or 0, -s.id))
-    distances = sorted(
-        (miles_between((center.latitude, center.longitude), (s.latitude, s.longitude)), s.id)
-        for s in r.corpus.schools
-        if s.latitude is not None and s.longitude is not None
-    )
-    ids = [school_id for distance, school_id in distances if distance <= miles]
-    r.only_ids(ids[:MAX_IDS])
-    place = f"{center.city}, {state}"
-    return f"The {MAX_IDS} colleges nearest {place}" if len(ids) > MAX_IDS else f"Within {miles} miles of {place}"
+    if "near" in r.filters:
+        return f"{NOT_USED}: one city at a time"
+    r.filters["near"] = found[0]
+    r.filters["near_miles"] = min(miles or WIDE_AREAS.get(typed, NEAR_CITY_MILES), 500)
+    return f"Within {r.filters['near_miles']} miles of {found[0]}"
 
 
 def settle_places(r: Reading) -> None:
@@ -535,7 +531,7 @@ def read_leftovers(r: Reading) -> None:
         start, end = run.start() + tokens[0].start(), run.start() + tokens[-1].end()
         text = normalize(r.text[start:end])
         if "name" not in r.filters and any(matches_name(school, text) for school in r.corpus.schools):
-            r.filters["name"] = text
+            r.filters["name"] = r.query[start:end]
             r.take(start, end, f"Name or city has “{r.query[start:end]}”")
         else:
             r.take(start, end, f"{NOT_USED}: we did not understand this")

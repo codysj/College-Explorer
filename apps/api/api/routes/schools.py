@@ -6,7 +6,7 @@ from schemas.search import InterpretResponse, SchoolSuggestion, SearchRequest, S
 from services.corpus import Corpus
 from services.interpret import interpret
 from services.profiles import build_profile
-from services.search import search, suggest
+from services.search import UnknownCity, search, suggest
 from services.similar import similar_schools
 
 router = APIRouter(tags=["schools"])
@@ -16,7 +16,10 @@ CACHEABLE = "public, max-age=3600"
 
 @router.post("/search", response_model=SearchResponse, summary="Filter, personalize, and rank schools")
 def search_schools(request: SearchRequest, corpus: Corpus = Depends(get_corpus)) -> SearchResponse:
-    return search(corpus, request)
+    try:
+        return search(corpus, request)
+    except UnknownCity as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.get("/search/interpret", response_model=InterpretResponse, summary="Turn a typed phrase into filters")

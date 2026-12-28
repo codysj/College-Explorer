@@ -9,7 +9,7 @@ import json
 import re
 import unicodedata
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
@@ -250,12 +250,41 @@ _ABBREVIATIONS = {
 }
 
 
-def normalize(text: str) -> str:
+def normalize(text: str, expand: bool = True) -> str:
     """One spelling for matching: "St. John's Univ." and "saint johns university" become equal."""
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
     ascii_text = ascii_text.replace("&", " and ").replace("'", "")
     words = re.findall(r"[a-z0-9]+", ascii_text)
-    return " ".join(_ABBREVIATIONS.get(word, word) for word in words)
+    return " ".join(_ABBREVIATIONS.get(word, word) if expand else word for word in words)
+
+
+def spellings(query: str) -> tuple[str, ...]:
+    """The ways a half-typed query could be meant: "ohio st" is on its way to "state", "st olaf" is a saint."""
+    return tuple(dict.fromkeys(text for text in (normalize(query), normalize(query, expand=False)) if text))
+
+
+_INSTITUTION = re.compile(r"(?:University|College|Institute|Institute of Technology|Center)$")
+
+
+def display_names(official: Sequence[str]) -> dict[str, str]:
+    """Federal names as people write them: "University of California, Los Angeles", "Ohio State University".
+
+    A hyphen becomes a comma only when what comes before it is an institution on its own: it ends
+    like one, or other schools share it. That leaves Winston-Salem and Urbana-Champaign alone.
+    """
+    prefixes = Counter(name.rpartition("-")[0] or name for name in official)
+    shown = {}
+    for name in official:
+        if "-Penn State " in name:
+            shown[name] = name.partition("-")[2]  # "Penn State Altoona" already names the system.
+            continue
+        system, _, campus = name.rpartition("-")
+        separate = system and (_INSTITUTION.search(system) or prefixes[system] > 1)
+        shown[name] = re.sub(r"\bA & M\b", "A&M", f"{system}, {campus}" if separate else name)
+
+    short = {name: re.sub(r"[-, ]+Main(?: Campus)?$", "", text) for name, text in shown.items()}
+    taken = Counter(short.values())
+    return {name: text if taken[text] == 1 else shown[name] for name, text in short.items()}
 
 
 def slugify(name: str) -> str:
@@ -324,8 +353,10 @@ def build_corpus(
             )
         )
 
+    names = display_names([row["name"] for row in rows.schools])
     schools = [
-        _derive(row, offered.get(row["id"], []), majors, (nicknames or {}).get(row["id"], [])) for row in rows.schools
+        _derive(row, names[row["name"]], offered.get(row["id"], []), majors, (nicknames or {}).get(row["id"], []))
+        for row in rows.schools
     ]
     schools = _with_percentiles(schools)
     return Corpus(
@@ -371,25 +402,26 @@ def _price_columns() -> dict[str, str]:
 
 
 def _derive(
-    row: Mapping[str, Any], programs: list[Program], majors: Mapping[str, Major], extra_nicknames: list[str]
+    row: Mapping[str, Any], name: str, programs: list[Program], majors: Mapping[str, Major], extra_nicknames: list[str]
 ) -> School:
-    stored = {name: row[name] for name in STORED_FIELDS}
+    stored = {field: row[field] for field in STORED_FIELDS} | {"name": name}
     # Curated first; the federal list repeats some of them with different punctuation.
-    unique = {normalize(name): name for name in reversed((*extra_nicknames, *(row["nicknames"] or ())))}
+    unique = {normalize(nickname): nickname for nickname in reversed((*extra_nicknames, *(row["nicknames"] or ())))}
     stored["nicknames"] = tuple(reversed(unique.values()))
     stored["focus"] = tuple(row["focus"] or ())
     programs = sorted(programs, key=lambda p: (p.earnings is None, -(p.earnings or 0), p.title))
     by_major = _major_results(programs, majors)
-    names = [normalize(name) for name in (row["name"], *stored["nicknames"])]
+    # The federal spelling stays searchable next to the one we show.
+    searchable = [normalize(text) for text in (name, row["name"], *stored["nicknames"])]
     return School(
         **stored,
-        slug=slugify(row["name"]),
+        slug=slugify(name),
         size=size_band(row["undergraduates"]),
         programs=tuple(programs),
         majors=by_major,
         # No program rows means the school did not report, not that it teaches nothing.
         majors_offered=len(by_major) or None,
-        search_names=tuple(dict.fromkeys(name for name in names if name)),
+        search_names=tuple(dict.fromkeys(text for text in searchable if text)),
         search_city=normalize(row["city"]),
     )
 

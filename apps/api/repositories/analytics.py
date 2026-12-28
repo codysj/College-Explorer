@@ -4,7 +4,6 @@ from sqlalchemy import Date, cast, desc, func, insert, select
 from sqlalchemy.orm import Session
 
 from models.event import Event
-from models.school import School
 
 
 class AnalyticsRepository:
@@ -30,13 +29,12 @@ class AnalyticsRepository:
         )
         return [tuple(row) for row in rows]
 
-    def top_schools(self, name: str, days: int, limit: int = 10) -> list[tuple[str, int]]:
+    def top_schools(self, name: str, days: int, limit: int = 10) -> list[tuple[int, int]]:
         rows = self.db.execute(
-            select(School.name, func.count())
-            .join(Event, Event.school_id == School.id)
-            .where(Event.name == name, _recent(days))
-            .group_by(School.id, School.name)
-            .order_by(desc(func.count()), School.id)
+            select(Event.school_id, func.count())
+            .where(Event.name == name, Event.school_id.is_not(None), _recent(days))
+            .group_by(Event.school_id)
+            .order_by(desc(func.count()), Event.school_id)
             .limit(limit)
         )
         return [tuple(row) for row in rows]

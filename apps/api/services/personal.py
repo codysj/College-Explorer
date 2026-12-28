@@ -14,6 +14,8 @@ from services.corpus import INCOME_COLUMNS, Corpus, MajorResult, School
 LIKELY_RATE = 0.60
 REACH_RATE = 0.25
 EVERYONES_REACH_RATE = 0.15
+# Further below a school's 25th percentile than this moves the odds two bands instead of one.
+FAR_BELOW = {"SAT": 100, "ACT": 3}
 BANDS: tuple[ChanceBand, ...] = ("reach", "target", "likely")
 
 ScorePosition = Literal["below", "inside", "above"]
@@ -31,6 +33,13 @@ class ScoreFit:
     @property
     def position(self) -> ScorePosition:
         return "below" if self.score < self.low else "above" if self.score > self.high else "inside"
+
+    @property
+    def shift(self) -> int:
+        """Bands to move. Down can be two; up is only ever one, since scores alone never get anyone in."""
+        if self.position == "below":
+            return -2 if self.low - self.score > FAR_BELOW[self.test] else -1
+        return 1 if self.position == "above" else 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +140,7 @@ def chance_band(school: School, sat: int | None, act: int | None) -> tuple[Chanc
         return "reach", fit
     step = 0 if rate < REACH_RATE else 1 if rate < LIKELY_RATE else 2
     if fit is not None:
-        step += {"below": -1, "inside": 0, "above": 1}[fit.position]
+        step += fit.shift
     return BANDS[max(0, min(step, 2))], fit
 
 

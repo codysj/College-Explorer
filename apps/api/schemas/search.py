@@ -31,6 +31,8 @@ class SearchFilters(BaseModel):
     min_admission_rate: Rate | None = None
     max_admission_rate: Rate | None = None
     max_distance_miles: int | None = Field(default=None, ge=1, le=6000, description="Needs student.home_zip3.")
+    near: str | None = Field(default=None, max_length=80, description='A city with a college in it, as "Boston, MA".')
+    near_miles: int = Field(default=25, ge=1, le=500, description="Radius around `near`. Ignored without it.")
     test_optional: bool = False
 
 
@@ -122,11 +124,19 @@ class MapPoint(BaseModel):
     band: ChanceBand
 
 
+class HomePoint(BaseModel):
+    """The middle of the student's three-digit ZIP area, not an address."""
+
+    latitude: float
+    longitude: float
+
+
 class SearchResponse(BaseModel):
     ranking_version: str
     data_version: str
     results: list[SchoolCard]
     points: list[MapPoint] | None = None
+    home: HomePoint | None = Field(default=None, description="With include_points, when student.home_zip3 is known.")
     page: int
     page_size: int
     total: int

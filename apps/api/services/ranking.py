@@ -26,18 +26,20 @@ BAND_SCORES = {
     "balanced": {"likely": 80, "target": 100, "reach": 40},
     "ambitious": {"likely": 50, "target": 85, "reach": 100},
 }
-# Inside a band, scores below the usual range make a school a worse bet, by how far below (the
-# penalty doubles once the gap is as wide as the range itself). Scores above the range of a school
-# that admits most people make it a smaller step than this student could take.
+# Inside a band, scores below the usual range still make a school a worse bet. Scores above the
+# range of a school that admits most people make it a smaller step than this student could take.
 BELOW_RANGE_PENALTY = 25
 ABOVE_RANGE_AT_LIKELY_PENALTY = 15
-# With no stated preference beyond a home ZIP, a college this many miles away scores 50 on location.
-HOME_HALF_DISTANCE = 400
+# With no stated preference beyond a home ZIP, a college this many miles away scores 50 on location,
+# and one past FAR_FROM_HOME has to make up for it. Most students enroll within a day's drive.
+HOME_HALF_DISTANCE = 200
+FAR_FROM_HOME = 500
 
 # Dealbreakers: facts that no strength elsewhere makes up for. Each multiplies the whole score.
 MAJOR_NOT_OFFERED = 0.5
 DEALBREAKER = 0.75
 CAUTION = 0.85
+FAR_CAUTION = 0.9
 LOW_GRADUATION_RATE = 0.40
 FAR_PAST_LIMIT = 1.5  # times the stated budget or distance
 COMMUTE_MILES = 60
@@ -52,6 +54,7 @@ SETTING_ORDER = {"city": 0, "suburb": 1, "town": 2, "rural": 3}
 REASON_FLOOR = 65.0
 TRADEOFF_CEILING = 35.0
 MAX_REASONS = 3
+LEADING = ("cost", "academics", "outcomes")
 MAX_TRADEOFFS = 2
 
 
@@ -136,6 +139,8 @@ class Ranker:
                 found["region"] = DEALBREAKER
             if limit is not None and personal.distance is not None and personal.distance > FAR_PAST_LIMIT * limit:
                 found["distance"] = DEALBREAKER
+            if not student.regions and limit is None and (personal.distance or 0) > FAR_FROM_HOME:
+                found["home"] = FAR_CAUTION
         return found
 
     def _counts(self, category: int) -> bool:
@@ -217,8 +222,7 @@ class Ranker:
             scores = personal.score_fit
             position = scores.position if scores else "inside"
             if position == "below":
-                gap = (scores.low - scores.score) / max(1, scores.high - scores.low)
-                score = max(0, score - BELOW_RANGE_PENALTY * (1 + min(gap, 1)))
+                score = max(0, score - BELOW_RANGE_PENALTY)
             elif position == "above" and personal.band == "likely" and strategy != "safer":
                 score -= ABOVE_RANGE_AT_LIKELY_PENALTY
         return [("chance", score, 1.0)]
@@ -245,7 +249,7 @@ class Ranker:
             return 100 * HOME_HALF_DISTANCE / (HOME_HALF_DISTANCE + personal.distance)
         if school.state == self.viewer.home_state:
             return 80.0
-        return 45.0 if school.region == self.viewer.home_region else 20.0
+        return 40.0 if school.region == self.viewer.home_region else 10.0
 
     def _campus(self, school: School) -> list[Component]:
         student = self.student
@@ -330,7 +334,10 @@ class Ranker:
                 bad.append(best[False])
         good.sort(key=lambda item: -item[0])
         bad.sort(key=lambda item: -item[0])
-        return [i for _, i in good[:MAX_REASONS]], [i for _, i in bad[:MAX_TRADEOFFS]]
+        reasons = [insight for _, insight in good[:MAX_REASONS]]
+        # Influence decides which reasons appear. What it costs and leads to is said before where it is.
+        reasons.sort(key=lambda insight: insight.category not in LEADING)
+        return reasons, [insight for _, insight in bad[:MAX_TRADEOFFS]]
 
 
 def commuter_college(school: School) -> bool:

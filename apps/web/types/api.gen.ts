@@ -84,7 +84,7 @@ export interface paths {
         };
         /**
          * Readiness check
-         * @description Checks whether the API can open a database session and execute a lightweight query.
+         * @description Checks the database and names the data release being served.
          */
         get: operations["ready_ready_get"];
         put?: never;
@@ -412,6 +412,16 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * HomePoint
+         * @description The middle of the student's three-digit ZIP area, not an address.
+         */
+        HomePoint: {
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+        };
         /** Insight */
         Insight: {
             /**
@@ -581,6 +591,8 @@ export interface components {
         };
         /** ReadyResponse */
         ReadyResponse: {
+            /** Data Version */
+            data_version: string;
             /**
              * Database
              * @constant
@@ -764,6 +776,17 @@ export interface components {
              * @default
              */
             name?: string;
+            /**
+             * Near
+             * @description A city with a college in it, as "Boston, MA".
+             */
+            near?: string | null;
+            /**
+             * Near Miles
+             * @description Radius around `near`. Ignored without it.
+             * @default 25
+             */
+            near_miles?: number;
             /** Regions */
             regions?: ("Northeast" | "Southeast" | "Midwest" | "Southwest" | "Mountain" | "West" | "Territories")[];
             /** School Ids */
@@ -819,6 +842,8 @@ export interface components {
             data_version: string;
             /** Excluded For Missing Data */
             excluded_for_missing_data: number;
+            /** @description With include_points, when student.home_zip3 is known. */
+            home?: components["schemas"]["HomePoint"] | null;
             /** Page */
             page: number;
             /** Page Size */

@@ -66,7 +66,7 @@ def selective(corpus: Corpus) -> School:
     )
 
 
-BELOW, INSIDE, ABOVE = 1190, 1300, 1410
+FAR_BELOW, BELOW, INSIDE, ABOVE = 1099, 1190, 1300, 1410
 
 
 @pytest.mark.parametrize(
@@ -74,6 +74,8 @@ BELOW, INSIDE, ABOVE = 1190, 1300, 1410
     [
         (0.60, None, "likely"), (0.5999, None, "target"), (0.25, None, "target"), (0.2499, None, "reach"),
         (0.60, BELOW, "target"), (0.60, ABOVE, "likely"), (0.40, BELOW, "reach"), (0.40, INSIDE, "target"), (0.40, ABOVE, "likely"),
+        # More than 100 points under the range moves two bands; exactly 100 still moves one.
+        (0.95, FAR_BELOW, "reach"), (0.60, FAR_BELOW, "reach"), (0.40, FAR_BELOW, "reach"), (0.60, 1100, "target"),
         # 15% to 25% can become a target at best, and under 15% is a reach for everyone.
         (0.20, ABOVE, "target"), (0.15, ABOVE, "target"), (0.1499, ABOVE, "reach"), (0.05, ABOVE, "reach"),
         # The middle half includes both of its ends.
@@ -85,8 +87,13 @@ def test_every_band_edge(selective: School, rate, sat, band) -> None:
     assert chance_band(replace(selective, admission_rate=rate), sat, None)[0] == band
 
 
+def test_act_moves_two_bands_past_three_points(selective: School) -> None:
+    school = replace(selective, admission_rate=0.70)
+    assert [chance_band(school, None, act)[0] for act in (26, 25, 23, 22)] == ["likely", "target", "target", "reach"]
+
+
 def test_open_admission_is_likely_whatever_else_is_published(selective: School) -> None:
-    assert chance_band(replace(selective, admission_rate=None, open_admission=True), BELOW, None)[0] == "likely"
+    assert chance_band(replace(selective, admission_rate=None, open_admission=True), FAR_BELOW, None)[0] == "likely"
 
 
 def test_test_blind_schools_ignore_scores(selective: School) -> None:

@@ -5,10 +5,11 @@ import json
 import pytest
 
 from ingestion.dataset import REFERENCE_DIR
+from repositories.schools import CorpusRows
 from schemas.search import SearchFilters, SearchRequest, SearchResponse
 from schemas.student import StudentProfile
-from services.corpus import Corpus, normalize, size_band
-from services.search import search, suggest
+from services.corpus import Corpus, display_names, normalize, size_band
+from services.search import UnknownCity, search, suggest
 
 
 def find(corpus: Corpus, student: dict | None = None, **request) -> SearchResponse:
@@ -49,8 +50,8 @@ def test_focus_means_all_of_them(corpus: Corpus) -> None:
 def test_cost_filter_uses_this_students_estimate(corpus: Corpus) -> None:
     ohioan = find(corpus, {"home_state": "OH"}, name="ohio state university", max_cost=20_000)
     texan = find(corpus, {"home_state": "TX"}, name="ohio state university", max_cost=20_000)
-    assert "Ohio State University-Main Campus" in {c.name for c in ohioan.results}
-    assert "Ohio State University-Main Campus" not in {c.name for c in texan.results}
+    assert "Ohio State University" in {c.name for c in ohioan.results}
+    assert "Ohio State University" not in {c.name for c in texan.results}
 
 
 def test_schools_without_the_data_are_left_out_and_counted(corpus: Corpus) -> None:
@@ -68,6 +69,18 @@ def test_distance_needs_a_home(corpus: Corpus) -> None:
     assert distances and max(distances) <= 50 and distances == sorted(distances)
     nowhere = find(corpus, max_distance_miles=50)
     assert (nowhere.total, nowhere.excluded_for_missing_data) == (0, len(corpus.schools))
+
+
+def test_near_a_city_is_a_radius_that_crosses_state_lines(corpus: Corpus) -> None:
+    around = find(corpus, near="Boston, MA", near_miles=60)
+    names = {card.name for card in around.results}
+    assert {"Harvard University", "Boston University", "Brown University"} <= names
+    assert "Brown University" not in {card.name for card in find(corpus, near="Boston, MA").results}
+    assert find(corpus, near="boston").total == find(corpus, near="Boston, MA").total
+    assert find(corpus, near="Springfield, IL").total and find(corpus, near="Springfield, IL").results[0].state == "IL"
+    for nowhere in ("Gotham, NJ", "Boston, OH", " "):
+        with pytest.raises(UnknownCity):
+            find(corpus, near=nowhere)
 
 
 @pytest.mark.parametrize(
@@ -101,6 +114,10 @@ def test_points_cover_every_match_not_just_the_page(corpus: Corpus) -> None:
     result = find(corpus, {"home_state": "OH"}, states=["OH"], page_size=5, include_points=True)
     assert len(result.results) == 5 and len(result.points) == result.total
     assert not find(corpus, states=["OH"]).points
+    assert result.home is None, "a state is not a point on the map"
+    home = find(corpus, {"home_zip3": "432"}, include_points=True).home
+    assert (home.latitude, home.longitude) == pytest.approx((40.0, -83.0), abs=0.2)
+    assert find(corpus, {"home_zip3": "432"}).home is None
 
 
 def test_unknown_major_in_a_saved_profile_is_ignored_but_in_a_filter_matches_nothing(corpus: Corpus) -> None:
@@ -114,27 +131,32 @@ def test_unknown_major_in_a_saved_profile_is_ignored_but_in_a_filter_matches_not
 @pytest.mark.parametrize(
     ("typed", "first"),
     [
-        ("ucla", "University of California-Los Angeles"),
-        ("UCLA ", "University of California-Los Angeles"),
+        ("ucla", "University of California, Los Angeles"),
+        ("UCLA ", "University of California, Los Angeles"),
         ("mit", "Massachusetts Institute of Technology"),
-        ("uva", "University of Virginia-Main Campus"),
-        ("penn state", "Pennsylvania State University-Main Campus"),
+        ("uva", "University of Virginia"),
+        ("penn state", "Pennsylvania State University"),
         ("penn", "University of Pennsylvania"),
-        ("cal poly", "California Polytechnic State University-San Luis Obispo"),
-        ("umich", "University of Michigan-Ann Arbor"),
-        ("u of m", "University of Michigan-Ann Arbor"),
-        ("texas a&m", "Texas A&M University-College Station"),
-        ("texas a and m", "Texas A&M University-College Station"),
-        ("univ of washington", "University of Washington-Seattle Campus"),
+        ("cal poly", "California Polytechnic State University, San Luis Obispo"),
+        ("umich", "University of Michigan, Ann Arbor"),
+        ("u of m", "University of Michigan, Ann Arbor"),
+        ("texas a&m", "Texas A&M University, College Station"),
+        ("texas a and m", "Texas A&M University, College Station"),
+        ("univ of washington", "University of Washington, Seattle Campus"),
         ("st olaf", "St Olaf College"),
+        ("st. olaf", "St Olaf College"),
+        ("penn st", "Pennsylvania State University"),
+        ("st johns", "St. John's University, New York"),
+        ("saint louis", "Saint Louis University"),
+        ("ohio state university-main campus", "Ohio State University"),
         ("saint olaf", "St Olaf College"),
-        ("st. john's", "St. John's University-New York"),
-        ("ohio st", "Ohio State University-Main Campus"),
+        ("st. john's", "St. John's University, New York"),
+        ("ohio st", "Ohio State University"),
         ("mount st", "Mount St. Mary's University"),
         ("harv", "Harvard University"),
-        ("georgia tech", "Georgia Institute of Technology-Main Campus"),
+        ("georgia tech", "Georgia Institute of Technology"),
         ("ole miss", "University of Mississippi"),
-        ("osu", "Ohio State University-Main Campus"),
+        ("osu", "Ohio State University"),
         ("bc", "Boston College"),
     ],
 )
@@ -145,9 +167,9 @@ def test_suggest_finds_what_students_type(corpus: Corpus, typed: str, first: str
 @pytest.mark.parametrize(
     ("typed", "expected"),
     [
-        ("osu", {"Ohio State University-Main Campus", "Oklahoma State University-Main Campus", "Oregon State University"}),
-        ("usc", {"University of Southern California", "University of South Carolina-Columbia"}),
-        ("um", {"University of Michigan-Ann Arbor", "University of Miami"}),
+        ("osu", {"Ohio State University", "Oklahoma State University", "Oregon State University"}),
+        ("usc", {"University of Southern California", "University of South Carolina, Columbia"}),
+        ("um", {"University of Michigan, Ann Arbor", "University of Miami"}),
     ],
 )
 def test_ambiguous_nicknames_offer_every_candidate_largest_first(corpus: Corpus, typed: str, expected: set[str]) -> None:
@@ -163,10 +185,30 @@ def test_suggest_survives_nonsense(corpus: Corpus) -> None:
     assert len(suggest(corpus, "university", 3)) == 3
 
 
-def test_curated_nicknames_belong_to_the_schools_they_name(corpus: Corpus) -> None:
+def test_names_read_as_people_write_them() -> None:
+    official = [
+        "Ohio State University-Main Campus", "Ohio State University-Lima Campus", "University of Akron Main Campus",
+        "University of California-Davis", "University of California-Irvine", "University of New Hampshire-Main Campus",
+        "Pennsylvania State University-Penn State Altoona", "Texas A & M University-Corpus Christi",
+        # Hyphens that belong to the name
+        "Winston-Salem State University", "University of Illinois Urbana-Champaign", "Embry-Riddle Aeronautical University-Prescott",
+        # Shortening these would leave two schools with one name
+        "Bethel University-Main Campus", "Bethel University",
+    ]
+    assert list(display_names(official).values()) == [
+        "Ohio State University", "Ohio State University, Lima Campus", "University of Akron",
+        "University of California, Davis", "University of California, Irvine", "University of New Hampshire",
+        "Penn State Altoona", "Texas A&M University, Corpus Christi",
+        "Winston-Salem State University", "University of Illinois Urbana-Champaign", "Embry-Riddle Aeronautical University, Prescott",
+        "Bethel University, Main Campus", "Bethel University",
+    ]
+
+
+def test_curated_nicknames_belong_to_the_schools_they_name(corpus: Corpus, rows: CorpusRows) -> None:
+    official = {row["id"]: row["name"] for row in rows.schools}
     entries = json.loads((REFERENCE_DIR / "nicknames.json").read_text(encoding="utf-8"))
     assert len(entries) >= 100
     for unitid, entry in entries.items():
         school = corpus.by_id[int(unitid)]
-        assert school.name == entry["name"]
+        assert official[school.id] == entry["name"]
         assert {normalize(n) for n in entry["nicknames"]} <= {normalize(n) for n in school.nicknames}

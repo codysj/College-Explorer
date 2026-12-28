@@ -15,7 +15,7 @@ def names(corpus: Corpus, school_id: int, variant: str = "overall") -> list[str]
 
 
 def test_neighbours_are_ones_people_would_name(corpus: Corpus) -> None:
-    assert {"University of California-Berkeley", "University of Michigan-Ann Arbor"} <= set(names(corpus, UCLA))
+    assert {"University of California, Berkeley", "University of Michigan, Ann Arbor"} <= set(names(corpus, UCLA))
     assert {"Morehouse College", "Howard University"} <= set(names(corpus, SPELMAN))
     assert {"The New England Conservatory of Music", "Manhattan School of Music"} <= set(names(corpus, JUILLIARD))
 
@@ -43,7 +43,7 @@ def test_reasons_are_true_and_do_not_repeat(corpus: Corpus) -> None:
 
 
 def test_a_school_we_know_little_about_is_not_suggested(corpus: Corpus) -> None:
-    berkeley = next(s for s in corpus.schools if s.name == "University of California-Berkeley")
+    berkeley = next(s for s in corpus.schools if s.name == "University of California, Berkeley")
     sparse = replace(berkeley, graduation_rate=None, median_earnings=None, net_price=None, program_mix={})
     thinner = replace(corpus, schools=tuple(sparse if s is berkeley else s for s in corpus.schools))
     assert berkeley.name in names(corpus, UCLA)
