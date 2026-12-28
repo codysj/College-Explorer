@@ -1,126 +1,114 @@
-from __future__ import annotations
-
 from datetime import datetime
-from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, Integer, Numeric, SmallInteger, String, Text
-from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql import func
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
 
 from db.base import Base
 
 
+def rate(name: str) -> CheckConstraint:
+    return CheckConstraint(f"{name} BETWEEN 0 AND 1", name=f"ck_schools_{name}")
+
+
+class Dataset(Base):
+    """One row per loaded release: which data this database is serving and how old it is."""
+
+    __tablename__ = "datasets"
+
+    version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    # Metric group -> the year or cohort its numbers describe.
+    reporting_years: Mapped[dict[str, str]] = mapped_column(JSONB)
+
+
 class School(Base):
+    """One row per college. NULL always means "not published", never zero."""
+
     __tablename__ = "schools"
     __table_args__ = (
-        Index("ix_schools_state", "state"),
-        Index("ix_schools_region", "region"),
-        Index("ix_schools_type", "type"),
-        Index("ix_schools_setting", "setting"),
-        Index("ix_schools_enrollment", "undergraduate_enrollment"),
-        Index("ix_schools_acceptance_rate", "acceptance_rate"),
+        CheckConstraint("control IN ('public', 'private')", name="ck_schools_control"),
+        CheckConstraint("setting IN ('city', 'suburb', 'town', 'rural')", name="ck_schools_setting"),
+        *(rate(name) for name in (
+            "admission_rate", "graduation_rate", "graduation_rate_4yr", "retention_rate", "pell_share",
+            "women_share", "first_generation_share",
+        )),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    unitid: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
-    name: Mapped[str] = mapped_column(String(160), nullable=False)
-    city: Mapped[str] = mapped_column(String(80), nullable=False)
-    state: Mapped[str] = mapped_column(String(2), nullable=False)
-    region: Mapped[str] = mapped_column(String(32), nullable=False)
-    type: Mapped[str] = mapped_column(String(32), nullable=False)
-    setting: Mapped[str] = mapped_column(String(32), nullable=False)
-    undergraduate_enrollment: Mapped[int | None] = mapped_column(Integer)
-    acceptance_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
-    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
-    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
-    source_name: Mapped[str] = mapped_column(String(80), nullable=False)
-    source_year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    data_version: Mapped[str] = mapped_column(String(40), nullable=False)
-    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # The federal IPEDS UNITID, so links and saved lists survive a reload (decision D9).
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(200))
+    nicknames: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    city: Mapped[str] = mapped_column(String(100))
+    state: Mapped[str] = mapped_column(String(2))
+    region: Mapped[str] = mapped_column(String(20))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    control: Mapped[str] = mapped_column(String(10))
+    setting: Mapped[str | None] = mapped_column(String(10))
+    website: Mapped[str | None]
+    price_calculator_url: Mapped[str | None]
 
-    academics: Mapped[SchoolAcademics | None] = relationship(back_populates="school")
-    costs: Mapped[SchoolCosts | None] = relationship(back_populates="school")
-    outcomes: Mapped[SchoolOutcomes | None] = relationship(back_populates="school")
-    campus_life: Mapped[SchoolCampusLife | None] = relationship(back_populates="school")
-    embeddings: Mapped[list[SchoolEmbedding]] = relationship(back_populates="school")
+    undergraduates: Mapped[int | None]
+    women_share: Mapped[float | None]
+    first_generation_share: Mapped[float | None]
+    pell_share: Mapped[float | None]
+    race_ethnicity: Mapped[dict[str, float]] = mapped_column(JSONB, server_default="{}")
 
+    admission_rate: Mapped[float | None]
+    open_admission: Mapped[bool] = mapped_column(server_default=text("false"))
+    test_policy: Mapped[str] = mapped_column(String(20), server_default="unknown")
+    sat_reading_25: Mapped[int | None]
+    sat_reading_75: Mapped[int | None]
+    sat_math_25: Mapped[int | None]
+    sat_math_75: Mapped[int | None]
+    act_25: Mapped[int | None]
+    act_75: Mapped[int | None]
 
-class SchoolAcademics(Base):
-    __tablename__ = "school_academics"
-    __table_args__ = (
-        Index("ix_school_academics_graduation_rate", "graduation_rate"),
-    )
+    cost_of_attendance: Mapped[int | None]
+    tuition_in_state: Mapped[int | None]
+    tuition_out_of_state: Mapped[int | None]
+    net_price: Mapped[int | None]
+    # Net price by family income. In-state students only at public schools, like net_price.
+    net_price_0_30k: Mapped[int | None]
+    net_price_30_48k: Mapped[int | None]
+    net_price_48_75k: Mapped[int | None]
+    net_price_75_110k: Mapped[int | None]
+    net_price_110k_plus: Mapped[int | None]
+    average_grant: Mapped[int | None]
+    median_debt: Mapped[int | None]
 
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
-    top_majors: Mapped[list[str]] = mapped_column(ARRAY(String(80)), default=list)
-    majors_offered: Mapped[list[str]] = mapped_column(ARRAY(String(80)), default=list)
-    graduation_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
-    retention_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
-    student_faculty_ratio: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    graduation_rate: Mapped[float | None]
+    graduation_rate_4yr: Mapped[float | None]
+    retention_rate: Mapped[float | None]
+    median_earnings: Mapped[int | None]
 
-    school: Mapped[School] = relationship(back_populates="academics")
-
-
-class SchoolCosts(Base):
-    __tablename__ = "school_costs"
-    __table_args__ = (
-        Index("ix_school_costs_tuition_in_state", "tuition_in_state"),
-        Index("ix_school_costs_tuition_out_state", "tuition_out_state"),
-        Index("ix_school_costs_net_price", "net_price"),
-    )
-
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
-    tuition_in_state: Mapped[int | None] = mapped_column(Integer)
-    tuition_out_state: Mapped[int | None] = mapped_column(Integer)
-    net_price: Mapped[int | None] = mapped_column(Integer)
-    average_aid: Mapped[int | None] = mapped_column(Integer)
-    debt_median: Mapped[int | None] = mapped_column(Integer)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    school: Mapped[School] = relationship(back_populates="costs")
+    student_faculty_ratio: Mapped[float | None]
+    housing: Mapped[bool | None]
+    athletics_division: Mapped[str | None] = mapped_column(String(10))
+    research_level: Mapped[str | None] = mapped_column(String(12))
+    # Subset of: hbcu, hispanic_serving, tribal, womens, religious.
+    focus: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    religious_affiliation: Mapped[str | None]
+    # Share of degrees by broad field, for comparing what schools are about.
+    program_mix: Mapped[dict[str, float]] = mapped_column(JSONB, server_default="{}")
 
 
-class SchoolOutcomes(Base):
-    __tablename__ = "school_outcomes"
+class SchoolProgram(Base):
+    """A bachelor's program at a school. A row means it is offered; the numbers are often suppressed."""
+
+    __tablename__ = "school_programs"
 
     school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
-    median_earnings: Mapped[int | None] = mapped_column(Integer)
-    repayment_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    school: Mapped[School] = relationship(back_populates="outcomes")
+    cip4: Mapped[str] = mapped_column(ForeignKey("programs.cip4"), primary_key=True)
+    earnings: Mapped[int | None]  # median, four years after completion
+    debt: Mapped[int | None]
 
 
-class SchoolCampusLife(Base):
-    __tablename__ = "school_campus_life"
+class Program(Base):
+    __tablename__ = "programs"
 
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
-    housing_available: Mapped[bool | None]
-    sports_division: Mapped[str | None] = mapped_column(String(16))
-    greek_life_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
-    culture_tags: Mapped[list[str]] = mapped_column(ARRAY(String(80)), default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    school: Mapped[School] = relationship(back_populates="campus_life")
-
-
-class SchoolEmbedding(Base):
-    __tablename__ = "school_embeddings"
-    __table_args__ = (
-        Index("ix_school_embeddings_type_model", "embedding_type", "embedding_model"),
-    )
-
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
-    embedding_type: Mapped[str] = mapped_column(String(40), primary_key=True)
-    embedding_model: Mapped[str] = mapped_column(String(80), primary_key=True)
-    vector: Mapped[str] = mapped_column(Text, nullable=False)
-    text_snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    school: Mapped[School] = relationship(back_populates="embeddings")
+    cip4: Mapped[str] = mapped_column(String(4), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    earnings_national: Mapped[int | None]

@@ -4,10 +4,9 @@ Both exist because V3.3 puts this API on a public URL: every expensive endpoint 
 an unauthenticated POST body, and the analytics dashboard reads aggregate product data.
 
 ponytail: fixed window, not a sliding window or token bucket. A client can burst up to
-2x the limit across a window boundary. That is fine for abuse control on a demo
-deployment; move to a sliding window (or an edge rate limiter) if the limit ever needs to
-be exact. Counters live in Redis, which is already a dependency, so the limit holds
-across workers instead of being per-process.
+2x the limit across a window boundary. Counters are per process, so N workers allow up to
+N times the limit; the deployed Lambda is separately capped by reserved concurrency. Move to
+an edge rate limiter if the limit ever needs to be exact.
 """
 
 # No `from __future__ import annotations` here on purpose: FastAPI resolves a callable
@@ -18,20 +17,36 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
 
 from fastapi import Depends, Header, HTTPException, Request, status
 
-from api.deps import get_cache_service
 from core.config import Settings, get_settings
 from core.logging import get_logger
-from services.cache import CacheService
 
 logger = get_logger(__name__)
 
 
+# (bucket, client) -> [window_start, count]. Cleared when it grows, which only ever forgives.
+_counters: dict[tuple[str, str], list[int]] = {}
+_lock = threading.Lock()
+MAX_TRACKED_CLIENTS = 50_000
+
+
+def _count(bucket: str, client: str, window_start: int) -> int:
+    with _lock:
+        if len(_counters) > MAX_TRACKED_CLIENTS:
+            _counters.clear()
+        entry = _counters.setdefault((bucket, client), [window_start, 0])
+        if entry[0] != window_start:
+            entry[:] = [window_start, 0]
+        entry[1] += 1
+        return entry[1]
+
+
 def client_identifier(request: Request) -> str:
-    """Client identity for bucketing, hashed to a fixed length for the Redis key.
+    """Client identity for bucketing, hashed so raw addresses are never held.
 
     The left-most X-Forwarded-For hop is whatever the client typed, so keying on it would
     give an attacker a fresh bucket per request. On Lambda, prefer the source IP the platform
@@ -73,7 +88,6 @@ class RateLimit:
         self,
         request: Request,
         settings: Settings = Depends(get_settings),
-        cache: CacheService = Depends(get_cache_service),
     ) -> None:
         if not settings.rate_limit_enabled:
             return
@@ -82,14 +96,7 @@ class RateLimit:
         window = self.window_seconds or settings.rate_limit_window_seconds
         client = client_identifier(request)
         window_start = int(time.time()) // window
-        key = cache.rate_limit_key(self.bucket, client, window_start)
-
-        count = cache.incr_counter(key, window)
-        if count is None:
-            # No counter backend. Fail open on purpose: refusing all traffic because
-            # Redis blinked is a worse outcome than briefly not enforcing a demo limit.
-            # The cache layer already logged why it was unavailable.
-            return
+        count = _count(self.bucket, client, window_start)
 
         if count > limit:
             retry_after = window - (int(time.time()) % window)

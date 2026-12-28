@@ -1,157 +1,153 @@
 from typing import Literal
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field
 
-from schemas.base import ApiModel
+from schemas.search import SpecialFocus
+from schemas.student import Control, IncomeBracket, Region, Setting, Size
 
-SchoolSort = Literal[
-    "name",
-    "acceptance_rate",
-    "graduation_rate",
-    "net_price",
-    "enrollment",
-]
-SortDirection = Literal["asc", "desc"]
+TestPolicy = Literal["required", "recommended", "considered", "not_considered", "unknown"]
 
 
-class SchoolSummary(ApiModel):
-    model_config = ConfigDict(from_attributes=True)
+class ScoreRange(BaseModel):
+    """The middle half of enrolled students who submitted scores."""
 
-    id: int
-    unitid: int
-    name: str
-    city: str
-    state: str
-    region: str
-    type: str
-    setting: str
-    undergraduate_enrollment: int | None = None
-    acceptance_rate: float | None = None
+    low: int
+    high: int
 
 
-class SchoolProfile(ApiModel):
-    school: SchoolSummary
-    top_majors: list[str] = Field(default_factory=list)
-    graduation_rate: float | None = None
-    net_price: int | None = None
-    median_earnings: int | None = None
-    campus_tags: list[str] = Field(default_factory=list)
+class Admissions(BaseModel):
+    admission_rate: float | None
+    open_admission: bool
+    test_policy: TestPolicy
+    sat_reading: ScoreRange | None
+    sat_math: ScoreRange | None
+    act: ScoreRange | None
 
 
-class SchoolProfileAcademics(ApiModel):
-    majors: list[str] | None = None
-    popular_majors: list[str] | None = None
-    graduation_rate: float | None = None
-    retention_rate: float | None = None
-    student_faculty_ratio: float | None = None
+class Costs(BaseModel):
+    cost_of_attendance: int | None = Field(description="Tuition, housing, food, books. In-state at public schools.")
+    tuition_in_state: int | None
+    tuition_out_of_state: int | None
+    net_price: int | None = Field(description="Average after grants. In-state students only at public schools.")
+    net_price_by_income: dict[IncomeBracket, int | None]
+    average_grant: int | None
+    pell_share: float | None
+    median_debt: int | None
+    price_calculator_url: str | None
 
 
-class SchoolProfileCost(ApiModel):
-    tuition_in_state: int | None = None
-    tuition_out_state: int | None = None
-    net_price: int | None = None
-    average_aid: int | None = None
-    debt_median: int | None = None
+class Outcomes(BaseModel):
+    graduation_rate: float | None = Field(description="Within six years.")
+    graduation_rate_4yr: float | None
+    retention_rate: float | None
+    median_earnings: int | None = Field(description="Ten years after starting, students who received federal aid.")
 
 
-class SchoolProfileOutcomes(ApiModel):
-    median_earnings: int | None = None
-    completion_rate: float | None = None
-    repayment_rate: float | None = None
-    outcome_percentiles: dict[str, float] | None = None
+class StudentBody(BaseModel):
+    undergraduates: int | None
+    size: Size | None
+    women_share: float | None
+    first_generation_share: float | None
+    race_ethnicity: dict[str, float]
 
 
-class SchoolProfileCampusLife(ApiModel):
-    sports: str | None = None
-    greek_life: float | None = None
-    housing: bool | None = None
-    weather_band: str | None = None
-    diversity_metrics: dict[str, float] | None = None
-    culture_tags: list[str] | None = None
+class Campus(BaseModel):
+    housing: bool | None
+    athletics_division: str | None
+    student_faculty_ratio: float | None
+    research_level: Literal["very_high", "high"] | None
+    focus: list[SpecialFocus]
+    religious_affiliation: str | None
 
 
-class SchoolProfileResponse(ApiModel):
+class ProgramOutcome(BaseModel):
+    cip4: str
+    title: str
+    major: str | None = Field(description="Slug of the student-facing major this belongs to, if any.")
+    earnings: int | None = Field(description="Median, four years after finishing.")
+    earnings_national: int | None
+    debt: int | None
+
+
+class NationalMedians(BaseModel):
+    """Medians across every school in the corpus, for context beside a school's own numbers."""
+
+    admission_rate: float
+    graduation_rate: float
+    graduation_rate_4yr: float
+    retention_rate: float
+    net_price: int
+    median_earnings: int
+    median_debt: int
+    student_faculty_ratio: float
+
+
+class SchoolProfile(BaseModel):
     school_id: int
+    slug: str
     name: str
+    nicknames: list[str]
     city: str
     state: str
-    region: str
-    type: str
-    setting: str
-    enrollment: int | None = None
-    acceptance_rate: float | None = None
-    academics: SchoolProfileAcademics
-    cost: SchoolProfileCost
-    outcomes: SchoolProfileOutcomes
-    campus_life: SchoolProfileCampusLife
-    data_fields_missing: list[str] = Field(default_factory=list)
-    data_confidence_score: float
-    # Which year each metric group describes. Scorecard mixes vintages, so a cost figure
-    # and an earnings figure on the same page are not from the same year and the UI has
-    # to say so rather than implying they are comparable.
-    reporting_years: dict[str, int] = Field(default_factory=dict)
-    fit_score: float | None = None
-    category_scores: dict[str, float] = Field(default_factory=dict)
-    top_reasons: list[str] = Field(default_factory=list)
-    top_tradeoffs: list[str] = Field(default_factory=list)
-    similar_schools: list[dict[str, object]] = Field(default_factory=list)
+    region: Region
+    latitude: float | None
+    longitude: float | None
+    control: Control
+    setting: Setting | None
+    website: str | None
+    admissions: Admissions
+    costs: Costs
+    outcomes: Outcomes
+    students: StudentBody
+    campus: Campus
+    programs: list[ProgramOutcome] = Field(description="Bachelor's programs, highest published earnings first.")
+    national: NationalMedians
+    reporting_years: dict[str, str] = Field(description="Metric group to the year or cohort it describes.")
+    data_version: str
 
 
-class SchoolSearchResult(ApiModel):
+SimilarVariant = Literal["overall", "cheaper", "easier_to_get_into", "higher_graduation"]
+
+
+class SimilarSchool(BaseModel):
     school_id: int
+    slug: str
     name: str
     city: str
     state: str
-    type: str
-    setting: str
-    enrollment: int | None = None
-    acceptance_rate: float | None = None
-    net_price: int | None = None
-    graduation_rate: float | None = None
-    fit_score: float | None = None
-    confidence_score: float | None = None
-    category_scores: dict[str, float] = Field(default_factory=dict)
-    top_reasons: list[str] = Field(default_factory=list)
-    top_tradeoffs: list[str] = Field(default_factory=list)
-    ranking_version: str | None = None
+    admission_rate: float | None
+    net_price: int | None
+    graduation_rate: float | None
+    undergraduates: int | None
+    reasons: list[str]
 
 
-class SearchRequest(ApiModel):
-    query: str | None = Field(default=None, max_length=120)
-    state: str | None = Field(default=None, min_length=2, max_length=2)
-    region: str | None = Field(default=None, max_length=32)
-    type: str | None = Field(default=None, max_length=32)
-    setting: str | None = Field(default=None, max_length=32)
-    min_enrollment: int | None = Field(default=None, ge=0)
-    max_enrollment: int | None = Field(default=None, ge=0)
-    min_net_price: int | None = Field(default=None, ge=0)
-    max_net_price: int | None = Field(default=None, ge=0)
-    min_acceptance_rate: float | None = Field(default=None, ge=0, le=1)
-    max_acceptance_rate: float | None = Field(default=None, ge=0, le=1)
-    min_graduation_rate: float | None = Field(default=None, ge=0, le=1)
-    max_graduation_rate: float | None = Field(default=None, ge=0, le=1)
-    sort: SchoolSort = "name"
-    direction: SortDirection = "asc"
-    page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=20, ge=1, le=50)
-
-    @model_validator(mode="after")
-    def validate_ranges(self) -> "SearchRequest":
-        ranges = [
-            ("min_enrollment", self.min_enrollment, "max_enrollment", self.max_enrollment),
-            ("min_net_price", self.min_net_price, "max_net_price", self.max_net_price),
-            ("min_acceptance_rate", self.min_acceptance_rate, "max_acceptance_rate", self.max_acceptance_rate),
-            ("min_graduation_rate", self.min_graduation_rate, "max_graduation_rate", self.max_graduation_rate),
-        ]
-        for min_name, min_value, max_name, max_value in ranges:
-            if min_value is not None and max_value is not None and min_value > max_value:
-                raise ValueError(f"{min_name} cannot be greater than {max_name}")
-        return self
+class SimilarSchoolsResponse(BaseModel):
+    school_id: int
+    variant: SimilarVariant
+    results: list[SimilarSchool]
 
 
-class SearchResponse(ApiModel):
-    results: list[SchoolSearchResult] = Field(default_factory=list)
-    page: int = 1
-    page_size: int = 20
-    total_results: int = 0
-    has_next: bool = False
+class MajorOption(BaseModel):
+    slug: str
+    label: str
+    family: str
+
+
+class SchoolIndexEntry(BaseModel):
+    school_id: int
+    slug: str
+    name: str
+    state: str
+
+
+class MetaResponse(BaseModel):
+    data_version: str
+    refreshed_at: str
+    ranking_version: str
+    school_count: int
+    program_count: int
+    majors: list[MajorOption]
+    states: list[str]
+    national: NationalMedians
+    reporting_years: dict[str, str]

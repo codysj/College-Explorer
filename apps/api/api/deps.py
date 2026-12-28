@@ -1,11 +1,10 @@
 from collections.abc import Generator
-from functools import lru_cache
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
-from core.config import get_settings
 from db.session import SessionLocal
-from services.cache import CacheService
+from services.corpus import Corpus
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -16,6 +15,6 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-@lru_cache
-def get_cache_service() -> CacheService:
-    return CacheService.from_settings(get_settings())
+def get_corpus(request: Request) -> Corpus:
+    """The immutable school snapshot loaded at startup (see docs/decisions.md D8)."""
+    return request.app.state.corpus

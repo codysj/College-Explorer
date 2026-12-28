@@ -1,31 +1,425 @@
 {
   "components": {
     "schemas": {
-      "AffordabilityIndicator": {
+      "Admissions": {
         "properties": {
-          "message": {
-            "title": "Message",
-            "type": "string"
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "status": {
+          "admission_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admission Rate"
+          },
+          "open_admission": {
+            "title": "Open Admission",
+            "type": "boolean"
+          },
+          "sat_math": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sat_reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test_policy": {
             "enum": [
-              "within_budget",
-              "near_budget",
-              "above_budget",
+              "required",
+              "recommended",
+              "considered",
+              "not_considered",
               "unknown"
             ],
-            "title": "Status",
+            "title": "Test Policy",
             "type": "string"
           }
         },
         "required": [
-          "status",
-          "message"
+          "admission_rate",
+          "open_admission",
+          "test_policy",
+          "sat_reading",
+          "sat_math",
+          "act"
         ],
-        "title": "AffordabilityIndicator",
+        "title": "Admissions",
         "type": "object"
       },
-      "AnalyticsCountRow": {
+      "Campus": {
+        "properties": {
+          "athletics_division": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Athletics Division"
+          },
+          "focus": {
+            "items": {
+              "enum": [
+                "hbcu",
+                "hispanic_serving",
+                "tribal",
+                "womens",
+                "religious"
+              ],
+              "type": "string"
+            },
+            "title": "Focus",
+            "type": "array"
+          },
+          "housing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Housing"
+          },
+          "religious_affiliation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Religious Affiliation"
+          },
+          "research_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "very_high",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Level"
+          },
+          "student_faculty_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Faculty Ratio"
+          }
+        },
+        "required": [
+          "housing",
+          "athletics_division",
+          "student_faculty_ratio",
+          "research_level",
+          "focus",
+          "religious_affiliation"
+        ],
+        "title": "Campus",
+        "type": "object"
+      },
+      "CategoryFit": {
+        "properties": {
+          "category": {
+            "enum": [
+              "cost",
+              "academics",
+              "outcomes",
+              "admissions",
+              "location",
+              "campus"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 to 100, or null when nothing about this school or student is known.",
+            "title": "Score"
+          },
+          "weight": {
+            "description": "Share of the total after normalizing, 0 to 1.",
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "category",
+          "score",
+          "weight"
+        ],
+        "title": "CategoryFit",
+        "type": "object"
+      },
+      "Chance": {
+        "properties": {
+          "band": {
+            "enum": [
+              "likely",
+              "target",
+              "reach",
+              "unknown"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "band",
+          "explanation"
+        ],
+        "title": "Chance",
+        "type": "object"
+      },
+      "CostEstimate": {
+        "description": "One year, after grants, before loans. See docs/scoring-methodology.md.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "basis": {
+            "enum": [
+              "income",
+              "average",
+              "unknown"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "budget_difference": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Budget minus estimate. Negative means over budget.",
+            "title": "Budget Difference"
+          },
+          "income": {
+            "anyOf": [
+              {
+                "enum": [
+                  "0-30k",
+                  "30-48k",
+                  "48-75k",
+                  "75-110k",
+                  "110k+"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
+          },
+          "out_of_state_added": {
+            "default": 0,
+            "description": "Tuition difference added for a non-resident at a public school.",
+            "title": "Out Of State Added",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount",
+          "basis"
+        ],
+        "title": "CostEstimate",
+        "type": "object"
+      },
+      "Costs": {
+        "properties": {
+          "average_grant": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Grant"
+          },
+          "cost_of_attendance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tuition, housing, food, books. In-state at public schools.",
+            "title": "Cost Of Attendance"
+          },
+          "median_debt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Debt"
+          },
+          "net_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average after grants. In-state students only at public schools.",
+            "title": "Net Price"
+          },
+          "net_price_by_income": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "0-30k",
+                "30-48k",
+                "48-75k",
+                "75-110k",
+                "110k+"
+              ]
+            },
+            "title": "Net Price By Income",
+            "type": "object"
+          },
+          "pell_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pell Share"
+          },
+          "price_calculator_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Calculator Url"
+          },
+          "tuition_in_state": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tuition In State"
+          },
+          "tuition_out_of_state": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tuition Out Of State"
+          }
+        },
+        "required": [
+          "cost_of_attendance",
+          "tuition_in_state",
+          "tuition_out_of_state",
+          "net_price",
+          "net_price_by_income",
+          "average_grant",
+          "pell_share",
+          "median_debt",
+          "price_calculator_url"
+        ],
+        "title": "Costs",
+        "type": "object"
+      },
+      "CountRow": {
         "properties": {
           "count": {
             "title": "Count",
@@ -40,1317 +434,50 @@
           "key",
           "count"
         ],
-        "title": "AnalyticsCountRow",
+        "title": "CountRow",
         "type": "object"
       },
-      "AnalyticsDistributionRow": {
+      "DailyUsage": {
         "properties": {
-          "bucket": {
-            "title": "Bucket",
+          "day": {
+            "format": "date",
+            "title": "Day",
             "type": "string"
           },
-          "count": {
-            "title": "Count",
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "visitors": {
+            "title": "Visitors",
             "type": "integer"
           }
         },
         "required": [
-          "bucket",
-          "count"
+          "day",
+          "visitors",
+          "events"
         ],
-        "title": "AnalyticsDistributionRow",
+        "title": "DailyUsage",
         "type": "object"
       },
-      "AnalyticsEventCreate": {
-        "example": {
-          "entity_id": 2,
-          "entity_type": "school",
-          "event_name": "school_saved",
-          "metadata": {
-            "fit_score": 86.4,
-            "rank_position": 3,
-            "ranking_version": "v1.0",
-            "source": "search"
-          }
-        },
+      "EventCreate": {
+        "additionalProperties": false,
+        "description": "Nothing a student typed is accepted: an event is a name and, at most, a school.",
         "properties": {
-          "entity_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Id"
-          },
-          "entity_type": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Type"
-          },
-          "event_name": {
+          "event": {
             "enum": [
-              "search_performed",
-              "semantic_search_performed",
-              "school_profile_viewed",
+              "visit",
+              "search",
+              "school_viewed",
+              "quiz_completed",
               "school_saved",
-              "school_compared",
-              "onboarding_completed",
-              "ranking_generated",
-              "sensitivity_adjusted",
-              "decision_report_generated"
+              "schools_compared",
+              "offers_compared",
+              "list_shared",
+              "sync_created"
             ],
-            "title": "Event Name",
-            "type": "string"
-          },
-          "metadata": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "array"
-                },
-                {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Metadata",
-            "type": "object"
-          }
-        },
-        "required": [
-          "event_name"
-        ],
-        "title": "AnalyticsEventCreate",
-        "type": "object"
-      },
-      "AnalyticsEventResponse": {
-        "properties": {
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "entity_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Id"
-          },
-          "entity_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Type"
-          },
-          "event_name": {
-            "enum": [
-              "search_performed",
-              "semantic_search_performed",
-              "school_profile_viewed",
-              "school_saved",
-              "school_compared",
-              "onboarding_completed",
-              "ranking_generated",
-              "sensitivity_adjusted",
-              "decision_report_generated"
-            ],
-            "title": "Event Name",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "metadata": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "array"
-                },
-                {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Metadata",
-            "type": "object"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
-          }
-        },
-        "required": [
-          "id",
-          "user_id",
-          "event_name",
-          "entity_type",
-          "entity_id",
-          "metadata",
-          "created_at"
-        ],
-        "title": "AnalyticsEventResponse",
-        "type": "object"
-      },
-      "AnalyticsMetricCard": {
-        "properties": {
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Value"
-          }
-        },
-        "required": [
-          "label",
-          "value",
-          "detail"
-        ],
-        "title": "AnalyticsMetricCard",
-        "type": "object"
-      },
-      "AnalyticsRateRow": {
-        "properties": {
-          "bucket": {
-            "title": "Bucket",
-            "type": "string"
-          },
-          "denominator": {
-            "title": "Denominator",
-            "type": "integer"
-          },
-          "numerator": {
-            "title": "Numerator",
-            "type": "integer"
-          },
-          "rate": {
-            "title": "Rate",
-            "type": "number"
-          }
-        },
-        "required": [
-          "bucket",
-          "numerator",
-          "denominator",
-          "rate"
-        ],
-        "title": "AnalyticsRateRow",
-        "type": "object"
-      },
-      "AnalyticsSchoolMetric": {
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "school_name": {
-            "title": "School Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "school_id",
-          "school_name",
-          "count"
-        ],
-        "title": "AnalyticsSchoolMetric",
-        "type": "object"
-      },
-      "AnalyticsSummaryResponse": {
-        "properties": {
-          "compare_frequency": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Compare Frequency",
-            "type": "array"
-          },
-          "event_counts": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Event Counts",
-            "type": "array"
-          },
-          "generated_at": {
-            "format": "date-time",
-            "title": "Generated At",
-            "type": "string"
-          },
-          "limitations": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Limitations",
-            "type": "array"
-          },
-          "lookback_days": {
-            "title": "Lookback Days",
-            "type": "integer"
-          },
-          "metric_cards": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsMetricCard"
-            },
-            "title": "Metric Cards",
-            "type": "array"
-          },
-          "most_saved_schools": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsSchoolMetric"
-            },
-            "title": "Most Saved Schools",
-            "type": "array"
-          },
-          "most_used_filters": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Most Used Filters",
-            "type": "array"
-          },
-          "most_viewed_schools": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsSchoolMetric"
-            },
-            "title": "Most Viewed Schools",
-            "type": "array"
-          },
-          "onboarding_completion_rate": {
-            "$ref": "#/components/schemas/AnalyticsRateRow"
-          },
-          "privacy_note": {
-            "title": "Privacy Note",
-            "type": "string"
-          },
-          "ranking_evaluation": {
-            "$ref": "#/components/schemas/RankingEvaluationSummary"
-          },
-          "ranking_version_usage": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Ranking Version Usage",
-            "type": "array"
-          },
-          "report_generation_frequency": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Report Generation Frequency",
-            "type": "array"
-          },
-          "save_rate_by_rank_position": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsRateRow"
-            },
-            "title": "Save Rate By Rank Position",
-            "type": "array"
-          }
-        },
-        "required": [
-          "generated_at",
-          "lookback_days",
-          "event_counts",
-          "metric_cards",
-          "most_used_filters",
-          "most_viewed_schools",
-          "most_saved_schools",
-          "compare_frequency",
-          "onboarding_completion_rate",
-          "save_rate_by_rank_position",
-          "report_generation_frequency",
-          "ranking_version_usage",
-          "ranking_evaluation",
-          "privacy_note",
-          "limitations"
-        ],
-        "title": "AnalyticsSummaryResponse",
-        "type": "object"
-      },
-      "CostCalculatorAssumption-Input": {
-        "properties": {
-          "annual_loan_amount": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Annual Loan Amount"
-          },
-          "estimated_net_price": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Net Price"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "grants_aid": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grants Aid"
-          },
-          "loan_interest_rate": {
-            "default": 0.0639,
-            "maximum": 0.25,
-            "minimum": 0.0,
-            "title": "Loan Interest Rate",
-            "type": "number"
-          },
-          "loan_term_years": {
-            "default": 10,
-            "maximum": 30.0,
-            "minimum": 1.0,
-            "title": "Loan Term Years",
-            "type": "integer"
-          },
-          "scholarships": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scholarships"
-          },
-          "school_id": {
-            "minimum": 1.0,
-            "title": "School Id",
-            "type": "integer"
-          },
-          "tuition": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition"
-          }
-        },
-        "required": [
-          "school_id"
-        ],
-        "title": "CostCalculatorAssumption",
-        "type": "object"
-      },
-      "CostCalculatorAssumption-Output": {
-        "properties": {
-          "annual_loan_amount": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Annual Loan Amount"
-          },
-          "estimated_net_price": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Net Price"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "grants_aid": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grants Aid"
-          },
-          "loan_interest_rate": {
-            "default": 0.0639,
-            "maximum": 0.25,
-            "minimum": 0.0,
-            "title": "Loan Interest Rate",
-            "type": "number"
-          },
-          "loan_term_years": {
-            "default": 10,
-            "maximum": 30.0,
-            "minimum": 1.0,
-            "title": "Loan Term Years",
-            "type": "integer"
-          },
-          "scholarships": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scholarships"
-          },
-          "school_id": {
-            "minimum": 1.0,
-            "title": "School Id",
-            "type": "integer"
-          },
-          "tuition": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition"
-          }
-        },
-        "required": [
-          "school_id",
-          "tuition",
-          "estimated_net_price",
-          "scholarships",
-          "grants_aid",
-          "estimated_yearly_cost",
-          "annual_loan_amount",
-          "loan_interest_rate",
-          "loan_term_years"
-        ],
-        "title": "CostCalculatorAssumption",
-        "type": "object"
-      },
-      "CostCalculatorRequest": {
-        "example": {
-          "baseline_school_id": 1,
-          "max_annual_family_budget": 30000,
-          "schools": [
-            {
-              "annual_loan_amount": 5500,
-              "estimated_net_price": 28000,
-              "grants_aid": 6000,
-              "scholarships": 8000,
-              "school_id": 1
-            },
-            {
-              "annual_loan_amount": 12000,
-              "estimated_yearly_cost": 42000,
-              "school_id": 2
-            }
-          ]
-        },
-        "properties": {
-          "baseline_school_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Baseline School Id"
-          },
-          "max_annual_family_budget": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Annual Family Budget"
-          },
-          "schools": {
-            "items": {
-              "$ref": "#/components/schemas/CostCalculatorAssumption-Input"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Schools",
-            "type": "array"
-          }
-        },
-        "required": [
-          "schools"
-        ],
-        "title": "CostCalculatorRequest",
-        "type": "object"
-      },
-      "CostCalculatorResponse": {
-        "properties": {
-          "baseline_school_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Baseline School Id"
-          },
-          "calculator_version": {
-            "title": "Calculator Version",
-            "type": "string"
-          },
-          "comparison_summary": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Comparison Summary",
-            "type": "array"
-          },
-          "disclaimer": {
-            "title": "Disclaimer",
-            "type": "string"
-          },
-          "generated_at": {
-            "format": "date-time",
-            "title": "Generated At",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/CostCalculatorSchoolResult"
-            },
-            "title": "Results",
-            "type": "array"
-          }
-        },
-        "required": [
-          "calculator_version",
-          "generated_at",
-          "disclaimer",
-          "baseline_school_id",
-          "results",
-          "comparison_summary"
-        ],
-        "title": "CostCalculatorResponse",
-        "type": "object"
-      },
-      "CostCalculatorSchoolResult": {
-        "properties": {
-          "affordability": {
-            "$ref": "#/components/schemas/AffordabilityIndicator"
-          },
-          "assumptions": {
-            "$ref": "#/components/schemas/CostCalculatorAssumption-Output"
-          },
-          "city": {
-            "title": "City",
-            "type": "string"
-          },
-          "confidence": {
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
-            "title": "Confidence",
-            "type": "string"
-          },
-          "directional_outcome_adjusted_value": {
-            "enum": [
-              "stronger_value",
-              "reasonable_value",
-              "higher_cost_tradeoff",
-              "uncertain"
-            ],
-            "title": "Directional Outcome Adjusted Value",
-            "type": "string"
-          },
-          "estimated_debt_exposure": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Debt Exposure"
-          },
-          "estimated_four_year_total_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Four Year Total Cost"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "formulas": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Formulas",
-            "type": "array"
-          },
-          "four_year_cost_difference": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Four Year Cost Difference"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "observed_cost_data": {
-            "$ref": "#/components/schemas/ObservedCostData"
-          },
-          "observed_outcome_data": {
-            "$ref": "#/components/schemas/ObservedOutcomeData"
-          },
-          "repayment_scenarios": {
-            "items": {
-              "$ref": "#/components/schemas/RepaymentScenario"
-            },
-            "title": "Repayment Scenarios",
-            "type": "array"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
-          },
-          "yearly_cost_difference": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yearly Cost Difference"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "city",
-          "state",
-          "observed_cost_data",
-          "observed_outcome_data",
-          "assumptions",
-          "estimated_yearly_cost",
-          "estimated_four_year_total_cost",
-          "yearly_cost_difference",
-          "four_year_cost_difference",
-          "estimated_debt_exposure",
-          "repayment_scenarios",
-          "directional_outcome_adjusted_value",
-          "affordability",
-          "confidence",
-          "warnings",
-          "formulas"
-        ],
-        "title": "CostCalculatorSchoolResult",
-        "type": "object"
-      },
-      "DecisionCategoryScoreRow": {
-        "properties": {
-          "academic": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Academic"
-          },
-          "admissions_realism": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Admissions Realism"
-          },
-          "campus": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Campus"
-          },
-          "career": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Career"
-          },
-          "cost": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cost"
-          },
-          "location": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Location"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "school_name": {
-            "title": "School Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "school_id",
-          "school_name",
-          "academic",
-          "cost",
-          "career",
-          "location",
-          "campus",
-          "admissions_realism"
-        ],
-        "title": "DecisionCategoryScoreRow",
-        "type": "object"
-      },
-      "DecisionConcernRow": {
-        "properties": {
-          "questions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Questions",
-            "type": "array"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "school_name": {
-            "title": "School Name",
-            "type": "string"
-          },
-          "unresolved_concern_count": {
-            "title": "Unresolved Concern Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "school_id",
-          "school_name",
-          "unresolved_concern_count",
-          "questions"
-        ],
-        "title": "DecisionConcernRow",
-        "type": "object"
-      },
-      "DecisionCostValueRow": {
-        "properties": {
-          "affordability_status": {
-            "title": "Affordability Status",
-            "type": "string"
-          },
-          "confidence": {
-            "title": "Confidence",
-            "type": "string"
-          },
-          "directional_value": {
-            "title": "Directional Value",
-            "type": "string"
-          },
-          "estimated_four_year_total_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Four Year Total Cost"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "school_name": {
-            "title": "School Name",
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "school_id",
-          "school_name",
-          "estimated_yearly_cost",
-          "estimated_four_year_total_cost",
-          "affordability_status",
-          "directional_value",
-          "confidence",
-          "warnings"
-        ],
-        "title": "DecisionCostValueRow",
-        "type": "object"
-      },
-      "DecisionFinalistRankingRow": {
-        "properties": {
-          "career_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Career Score"
-          },
-          "confidence_score": {
-            "title": "Confidence Score",
-            "type": "number"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "fit_score": {
-            "title": "Fit Score",
-            "type": "number"
-          },
-          "four_year_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Four Year Cost"
-          },
-          "major_tradeoff": {
-            "title": "Major Tradeoff",
-            "type": "string"
-          },
-          "rank": {
-            "title": "Rank",
-            "type": "integer"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "school_name": {
-            "title": "School Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "rank",
-          "school_id",
-          "school_name",
-          "fit_score",
-          "confidence_score",
-          "estimated_yearly_cost",
-          "four_year_cost",
-          "career_score",
-          "major_tradeoff"
-        ],
-        "title": "DecisionFinalistRankingRow",
-        "type": "object"
-      },
-      "DecisionOfferInput": {
-        "description": "One accepted or finalist school as the student entered it.\n\nOffers live in the student's browser and travel with each report request. The server\nkeeps no per-visitor offer store, so there is nothing for one visitor to read of another's.",
-        "properties": {
-          "aid_offer": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aid Offer"
-          },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "scholarships": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scholarships"
-          },
-          "school_id": {
-            "minimum": 1.0,
-            "title": "School Id",
-            "type": "integer"
-          },
-          "status": {
-            "default": "accepted",
-            "enum": [
-              "accepted",
-              "finalist"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "unresolved_concerns": {
-            "items": {
-              "maxLength": 300,
-              "type": "string"
-            },
-            "maxItems": 12,
-            "title": "Unresolved Concerns",
-            "type": "array"
-          }
-        },
-        "required": [
-          "school_id"
-        ],
-        "title": "DecisionOfferInput",
-        "type": "object"
-      },
-      "DecisionRecommendation": {
-        "properties": {
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "rationale": {
-            "title": "Rationale",
+            "title": "Event",
             "type": "string"
           },
           "school_id": {
@@ -1363,374 +490,59 @@
               }
             ],
             "title": "School Id"
-          },
-          "school_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "School Name"
           }
         },
         "required": [
-          "label",
-          "school_id",
-          "school_name",
-          "rationale"
+          "event"
         ],
-        "title": "DecisionRecommendation",
+        "title": "EventCreate",
         "type": "object"
       },
-      "DecisionReportRequest": {
-        "example": {
-          "offers": [
-            {
-              "aid_offer": 12000,
-              "estimated_yearly_cost": 24000,
-              "school_id": 1,
-              "status": "finalist",
-              "unresolved_concerns": [
-                "Confirm housing cost"
-              ]
-            },
-            {
-              "estimated_yearly_cost": 31000,
-              "school_id": 2,
-              "status": "accepted"
-            }
-          ],
-          "preferences": {
-            "home_state": "CA",
-            "intended_major": "Computer Science",
-            "max_annual_cost": 32000,
-            "weights": {
-              "academic": 0.25,
-              "campus": 0.25,
-              "career": 0.25,
-              "cost": 0.25
-            }
-          }
-        },
+      "Fit": {
         "properties": {
-          "max_annual_family_budget": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Annual Family Budget"
-          },
-          "offers": {
+          "categories": {
             "items": {
-              "$ref": "#/components/schemas/DecisionOfferInput"
+              "$ref": "#/components/schemas/CategoryFit"
             },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Offers",
+            "title": "Categories",
             "type": "array"
           },
-          "preferences": {
-            "$ref": "#/components/schemas/Preference"
-          }
-        },
-        "required": [
-          "offers"
-        ],
-        "title": "DecisionReportRequest",
-        "type": "object"
-      },
-      "DecisionReportResponse": {
-        "properties": {
-          "best_overall_fit": {
-            "$ref": "#/components/schemas/DecisionRecommendation"
-          },
-          "best_value": {
-            "$ref": "#/components/schemas/DecisionRecommendation"
-          },
-          "biggest_unresolved_factor": {
-            "$ref": "#/components/schemas/DecisionRecommendation"
-          },
-          "category_score_table": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionCategoryScoreRow"
-            },
-            "title": "Category Score Table",
-            "type": "array"
-          },
-          "confidence_flags": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Confidence Flags",
-            "type": "array"
-          },
-          "cost_value_comparison": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionCostValueRow"
-            },
-            "title": "Cost Value Comparison",
-            "type": "array"
-          },
-          "decision_confidence": {
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
-            "title": "Decision Confidence",
-            "type": "string"
-          },
-          "disclaimer": {
-            "title": "Disclaimer",
-            "type": "string"
-          },
-          "finalist_ranking_table": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionFinalistRankingRow"
-            },
-            "title": "Finalist Ranking Table",
-            "type": "array"
-          },
-          "generated_at": {
-            "format": "date-time",
-            "title": "Generated At",
-            "type": "string"
-          },
-          "lowest_risk": {
-            "$ref": "#/components/schemas/DecisionRecommendation"
-          },
-          "major_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Major Tradeoffs",
-            "type": "array"
-          },
-          "methodology_note": {
-            "title": "Methodology Note",
-            "type": "string"
-          },
-          "ranking_version": {
-            "title": "Ranking Version",
-            "type": "string"
-          },
-          "report_title": {
-            "title": "Report Title",
-            "type": "string"
-          },
-          "report_version": {
-            "title": "Report Version",
-            "type": "string"
-          },
-          "schools": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionSchoolSummary"
-            },
-            "title": "Schools",
-            "type": "array"
-          },
-          "sensitivity_highlights": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionSensitivityHighlight"
-            },
-            "title": "Sensitivity Highlights",
-            "type": "array"
-          },
-          "strongest_career_upside": {
-            "$ref": "#/components/schemas/DecisionRecommendation"
-          },
-          "unresolved_questions": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionConcernRow"
-            },
-            "title": "Unresolved Questions",
-            "type": "array"
-          }
-        },
-        "required": [
-          "report_version",
-          "ranking_version",
-          "report_title",
-          "generated_at",
-          "disclaimer",
-          "methodology_note",
-          "decision_confidence",
-          "confidence_flags",
-          "schools",
-          "finalist_ranking_table",
-          "category_score_table",
-          "cost_value_comparison",
-          "sensitivity_highlights",
-          "unresolved_questions",
-          "best_overall_fit",
-          "best_value",
-          "strongest_career_upside",
-          "lowest_risk",
-          "biggest_unresolved_factor",
-          "major_tradeoffs"
-        ],
-        "title": "DecisionReportResponse",
-        "type": "object"
-      },
-      "DecisionSchoolSummary": {
-        "properties": {
-          "category_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Category Scores",
-            "type": "object"
-          },
-          "confidence_flags": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Confidence Flags",
-            "type": "array"
-          },
-          "confidence_score": {
-            "title": "Confidence Score",
+          "coverage": {
+            "description": "Share of the weighted score backed by published data.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage",
             "type": "number"
           },
-          "estimated_yearly_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Yearly Cost"
-          },
-          "fit_score": {
-            "title": "Fit Score",
-            "type": "number"
-          },
-          "median_earnings": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Median Earnings"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "net_price": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Price"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "status": {
-            "enum": [
-              "accepted",
-              "finalist"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "top_reasons": {
+          "reasons": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Insight"
             },
-            "title": "Top Reasons",
+            "title": "Reasons",
             "type": "array"
           },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          },
-          "unresolved_concern_count": {
-            "title": "Unresolved Concern Count",
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
             "type": "integer"
+          },
+          "tradeoffs": {
+            "items": {
+              "$ref": "#/components/schemas/Insight"
+            },
+            "title": "Tradeoffs",
+            "type": "array"
           }
         },
         "required": [
-          "school_id",
-          "name",
-          "status",
-          "fit_score",
-          "confidence_score",
-          "category_scores",
-          "estimated_yearly_cost",
-          "net_price",
-          "median_earnings",
-          "unresolved_concern_count",
-          "top_reasons",
-          "top_tradeoffs",
-          "confidence_flags"
+          "score",
+          "coverage",
+          "categories",
+          "reasons",
+          "tradeoffs"
         ],
-        "title": "DecisionSchoolSummary",
-        "type": "object"
-      },
-      "DecisionSensitivityHighlight": {
-        "properties": {
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "school_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "School Id"
-          },
-          "school_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "School Name"
-          },
-          "summary": {
-            "title": "Summary",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "school_id",
-          "school_name",
-          "summary"
-        ],
-        "title": "DecisionSensitivityHighlight",
+        "title": "Fit",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1782,75 +594,343 @@
         "title": "HealthResponse",
         "type": "object"
       },
-      "ObservedCostData": {
+      "Insight": {
         "properties": {
-          "average_aid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
+          "category": {
+            "enum": [
+              "cost",
+              "academics",
+              "outcomes",
+              "admissions",
+              "location",
+              "campus"
             ],
-            "title": "Average Aid"
+            "title": "Category",
+            "type": "string"
           },
-          "debt_median": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Debt Median"
-          },
-          "net_price": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Price"
-          },
-          "tuition_in_state": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition In State"
-          },
-          "tuition_out_state": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition Out State"
+          "text": {
+            "title": "Text",
+            "type": "string"
           }
         },
         "required": [
-          "tuition_in_state",
-          "tuition_out_state",
-          "net_price",
-          "average_aid",
-          "debt_median"
+          "category",
+          "text"
         ],
-        "title": "ObservedCostData",
+        "title": "Insight",
         "type": "object"
       },
-      "ObservedOutcomeData": {
+      "InterpretResponse": {
+        "description": "A typed phrase turned into ordinary, removable filters.",
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fit",
+                  "name",
+                  "cost",
+                  "graduation_rate",
+                  "earnings",
+                  "admission_rate",
+                  "size",
+                  "distance"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/InterpretedTerm"
+            },
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "filters",
+          "terms"
+        ],
+        "title": "InterpretResponse",
+        "type": "object"
+      },
+      "InterpretedTerm": {
+        "properties": {
+          "label": {
+            "description": "How we read them.",
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "description": "The words this came from.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "label"
+        ],
+        "title": "InterpretedTerm",
+        "type": "object"
+      },
+      "JsonValue": {},
+      "MajorOption": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "family"
+        ],
+        "title": "MajorOption",
+        "type": "object"
+      },
+      "MajorOutcome": {
+        "description": "How the student's chosen major looks at this school.",
+        "properties": {
+          "debt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debt"
+          },
+          "earnings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median, four years after finishing.",
+            "title": "Earnings"
+          },
+          "earnings_national": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings National"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "offered": {
+            "title": "Offered",
+            "type": "boolean"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "offered"
+        ],
+        "title": "MajorOutcome",
+        "type": "object"
+      },
+      "MapPoint": {
+        "properties": {
+          "band": {
+            "enum": [
+              "likely",
+              "target",
+              "reach",
+              "unknown"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "school_id": {
+            "title": "School Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "school_id",
+          "name",
+          "latitude",
+          "longitude",
+          "fit",
+          "band"
+        ],
+        "title": "MapPoint",
+        "type": "object"
+      },
+      "MetaResponse": {
+        "properties": {
+          "data_version": {
+            "title": "Data Version",
+            "type": "string"
+          },
+          "majors": {
+            "items": {
+              "$ref": "#/components/schemas/MajorOption"
+            },
+            "title": "Majors",
+            "type": "array"
+          },
+          "national": {
+            "$ref": "#/components/schemas/NationalMedians"
+          },
+          "program_count": {
+            "title": "Program Count",
+            "type": "integer"
+          },
+          "ranking_version": {
+            "title": "Ranking Version",
+            "type": "string"
+          },
+          "refreshed_at": {
+            "title": "Refreshed At",
+            "type": "string"
+          },
+          "reporting_years": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Reporting Years",
+            "type": "object"
+          },
+          "school_count": {
+            "title": "School Count",
+            "type": "integer"
+          },
+          "states": {
+            "items": {
+              "type": "string"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data_version",
+          "refreshed_at",
+          "ranking_version",
+          "school_count",
+          "program_count",
+          "majors",
+          "states",
+          "national",
+          "reporting_years"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "NationalMedians": {
+        "description": "Medians across every school in the corpus, for context beside a school's own numbers.",
+        "properties": {
+          "admission_rate": {
+            "title": "Admission Rate",
+            "type": "number"
+          },
+          "graduation_rate": {
+            "title": "Graduation Rate",
+            "type": "number"
+          },
+          "graduation_rate_4yr": {
+            "title": "Graduation Rate 4Yr",
+            "type": "number"
+          },
+          "median_debt": {
+            "title": "Median Debt",
+            "type": "integer"
+          },
+          "median_earnings": {
+            "title": "Median Earnings",
+            "type": "integer"
+          },
+          "net_price": {
+            "title": "Net Price",
+            "type": "integer"
+          },
+          "retention_rate": {
+            "title": "Retention Rate",
+            "type": "number"
+          },
+          "student_faculty_ratio": {
+            "title": "Student Faculty Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "admission_rate",
+          "graduation_rate",
+          "graduation_rate_4yr",
+          "retention_rate",
+          "net_price",
+          "median_earnings",
+          "median_debt",
+          "student_faculty_ratio"
+        ],
+        "title": "NationalMedians",
+        "type": "object"
+      },
+      "Outcomes": {
         "properties": {
           "graduation_rate": {
             "anyOf": [
@@ -1861,7 +941,19 @@
                 "type": "null"
               }
             ],
+            "description": "Within six years.",
             "title": "Graduation Rate"
+          },
+          "graduation_rate_4yr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graduation Rate 4Yr"
           },
           "median_earnings": {
             "anyOf": [
@@ -1872,9 +964,10 @@
                 "type": "null"
               }
             ],
+            "description": "Ten years after starting, students who received federal aid.",
             "title": "Median Earnings"
           },
-          "repayment_rate": {
+          "retention_rate": {
             "anyOf": [
               {
                 "type": "number"
@@ -1883,316 +976,84 @@
                 "type": "null"
               }
             ],
-            "title": "Repayment Rate"
+            "title": "Retention Rate"
           }
         },
         "required": [
-          "median_earnings",
           "graduation_rate",
-          "repayment_rate"
+          "graduation_rate_4yr",
+          "retention_rate",
+          "median_earnings"
         ],
-        "title": "ObservedOutcomeData",
+        "title": "Outcomes",
         "type": "object"
       },
-      "Preference": {
-        "example": {
-          "constraints": {
-            "region": "West"
-          },
-          "home_state": "CA",
-          "intended_major": "Computer Science",
-          "max_annual_cost": 32000,
-          "weights": {
-            "academic": 0.25,
-            "campus": 0.25,
-            "career": 0.25,
-            "cost": 0.25
-          }
-        },
+      "ProgramOutcome": {
         "properties": {
-          "constraints": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "array"
-                },
-                {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "maxProperties": 16,
-            "propertyNames": {
-              "maxLength": 40
-            },
-            "title": "Constraints",
-            "type": "object"
+          "cip4": {
+            "title": "Cip4",
+            "type": "string"
           },
-          "home_state": {
+          "debt": {
             "anyOf": [
               {
-                "maxLength": 2,
-                "minLength": 2,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Home State"
-          },
-          "intended_major": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Intended Major"
-          },
-          "max_annual_cost": {
-            "anyOf": [
-              {
-                "maximum": 250000.0,
-                "minimum": 0.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Max Annual Cost"
+            "title": "Debt"
           },
-          "weights": {
-            "additionalProperties": {
-              "maximum": 100.0,
-              "minimum": 0.0,
-              "type": "number"
-            },
-            "maxProperties": 16,
-            "propertyNames": {
-              "maxLength": 40
-            },
-            "title": "Weights",
-            "type": "object"
-          }
-        },
-        "title": "Preference",
-        "type": "object"
-      },
-      "RankingEvaluationSummary": {
-        "properties": {
-          "category_weight_save_correlations": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Category Weight Save Correlations",
-            "type": "array"
-          },
-          "compare_rate_by_rank_position": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsRateRow"
-            },
-            "title": "Compare Rate By Rank Position",
-            "type": "array"
-          },
-          "confidence_distribution": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsDistributionRow"
-            },
-            "title": "Confidence Distribution",
-            "type": "array"
-          },
-          "interpretation_notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Interpretation Notes",
-            "type": "array"
-          },
-          "ranking_version_distribution": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Ranking Version Distribution",
-            "type": "array"
-          },
-          "save_rate_by_fit_bucket": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsRateRow"
-            },
-            "title": "Save Rate By Fit Bucket",
-            "type": "array"
-          },
-          "top_reason_code_frequency": {
-            "items": {
-              "$ref": "#/components/schemas/AnalyticsCountRow"
-            },
-            "title": "Top Reason Code Frequency",
-            "type": "array"
-          }
-        },
-        "required": [
-          "save_rate_by_fit_bucket",
-          "compare_rate_by_rank_position",
-          "top_reason_code_frequency",
-          "confidence_distribution",
-          "ranking_version_distribution",
-          "category_weight_save_correlations",
-          "interpretation_notes"
-        ],
-        "title": "RankingEvaluationSummary",
-        "type": "object"
-      },
-      "RankingRequest": {
-        "properties": {
-          "filters": {
-            "$ref": "#/components/schemas/SearchRequest"
-          },
-          "preferences": {
-            "$ref": "#/components/schemas/Preference"
-          }
-        },
-        "required": [
-          "preferences"
-        ],
-        "title": "RankingRequest",
-        "type": "object"
-      },
-      "RankingResponse": {
-        "example": {
-          "has_next": false,
-          "page": 1,
-          "page_size": 20,
-          "ranking_version": "v1.0",
-          "results": [
-            {
-              "acceptance_rate": 0.52,
-              "category_scores": {
-                "academic": 92.0,
-                "cost": 82.5
+          "earnings": {
+            "anyOf": [
+              {
+                "type": "integer"
               },
-              "city": "New Haven",
-              "confidence_score": 0.95,
-              "enrollment": 11800,
-              "fit_score": 86.42,
-              "graduation_rate": 0.78,
-              "name": "Bayview Technical University",
-              "net_price": 24400,
-              "ranking_version": "v1.0",
-              "school_id": 2,
-              "setting": "Urban",
-              "state": "CT",
-              "top_reasons": [
-                "academic_major_match",
-                "cost_within_budget"
-              ],
-              "top_tradeoffs": [
-                "admissions_more_selective_than_target"
-              ],
-              "type": "Public"
-            }
-          ],
-          "total_results": 1
-        },
-        "properties": {
-          "has_next": {
-            "default": false,
-            "title": "Has Next",
-            "type": "boolean"
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median, four years after finishing.",
+            "title": "Earnings"
           },
-          "page": {
-            "default": 1,
-            "title": "Page",
-            "type": "integer"
+          "earnings_national": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings National"
           },
-          "page_size": {
-            "default": 20,
-            "title": "Page Size",
-            "type": "integer"
+          "major": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slug of the student-facing major this belongs to, if any.",
+            "title": "Major"
           },
-          "ranking_version": {
-            "title": "Ranking Version",
+          "title": {
+            "title": "Title",
             "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/SchoolSearchResult"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "total_results": {
-            "default": 0,
-            "title": "Total Results",
-            "type": "integer"
           }
         },
         "required": [
-          "ranking_version",
-          "results",
-          "page",
-          "page_size",
-          "total_results",
-          "has_next"
+          "cip4",
+          "title",
+          "major",
+          "earnings",
+          "earnings_national",
+          "debt"
         ],
-        "title": "RankingResponse",
+        "title": "ProgramOutcome",
         "type": "object"
       },
       "ReadyResponse": {
@@ -2221,56 +1082,58 @@
         "title": "ReadyResponse",
         "type": "object"
       },
-      "RepaymentScenario": {
+      "SchoolCard": {
         "properties": {
-          "assumption": {
-            "title": "Assumption",
-            "type": "string"
-          },
-          "estimated_monthly_payment": {
-            "title": "Estimated Monthly Payment",
-            "type": "integer"
-          },
-          "estimated_total_repaid": {
-            "title": "Estimated Total Repaid",
-            "type": "integer"
-          },
-          "interest_rate": {
-            "title": "Interest Rate",
-            "type": "number"
-          },
-          "principal": {
-            "title": "Principal",
-            "type": "integer"
-          },
-          "scenario": {
-            "enum": [
-              "base",
-              "lower_debt",
-              "higher_debt"
+          "admission_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Scenario",
+            "title": "Admission Rate"
+          },
+          "chance": {
+            "$ref": "#/components/schemas/Chance"
+          },
+          "city": {
+            "title": "City",
             "type": "string"
           },
-          "term_years": {
-            "title": "Term Years",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "scenario",
-          "principal",
-          "interest_rate",
-          "term_years",
-          "estimated_monthly_payment",
-          "estimated_total_repaid",
-          "assumption"
-        ],
-        "title": "RepaymentScenario",
-        "type": "object"
-      },
-      "SchoolProfileAcademics": {
-        "properties": {
+          "control": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "title": "Control",
+            "type": "string"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/CostEstimate"
+          },
+          "distance_miles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Miles"
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "graduation_rate": {
             "anyOf": [
               {
@@ -2282,233 +1145,15 @@
             ],
             "title": "Graduation Rate"
           },
-          "majors": {
+          "major": {
             "anyOf": [
               {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+                "$ref": "#/components/schemas/MajorOutcome"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Majors"
-          },
-          "popular_majors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Popular Majors"
-          },
-          "retention_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retention Rate"
-          },
-          "student_faculty_ratio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Student Faculty Ratio"
-          }
-        },
-        "required": [
-          "majors",
-          "popular_majors",
-          "graduation_rate",
-          "retention_rate",
-          "student_faculty_ratio"
-        ],
-        "title": "SchoolProfileAcademics",
-        "type": "object"
-      },
-      "SchoolProfileCampusLife": {
-        "properties": {
-          "culture_tags": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Culture Tags"
-          },
-          "diversity_metrics": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Diversity Metrics"
-          },
-          "greek_life": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Greek Life"
-          },
-          "housing": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Housing"
-          },
-          "sports": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sports"
-          },
-          "weather_band": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Weather Band"
-          }
-        },
-        "required": [
-          "sports",
-          "greek_life",
-          "housing",
-          "weather_band",
-          "diversity_metrics",
-          "culture_tags"
-        ],
-        "title": "SchoolProfileCampusLife",
-        "type": "object"
-      },
-      "SchoolProfileCost": {
-        "properties": {
-          "average_aid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Average Aid"
-          },
-          "debt_median": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Debt Median"
-          },
-          "net_price": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Price"
-          },
-          "tuition_in_state": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition In State"
-          },
-          "tuition_out_state": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tuition Out State"
-          }
-        },
-        "required": [
-          "tuition_in_state",
-          "tuition_out_state",
-          "net_price",
-          "average_aid",
-          "debt_median"
-        ],
-        "title": "SchoolProfileCost",
-        "type": "object"
-      },
-      "SchoolProfileOutcomes": {
-        "properties": {
-          "completion_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completion Rate"
+            ]
           },
           "median_earnings": {
             "anyOf": [
@@ -2521,86 +1166,69 @@
             ],
             "title": "Median Earnings"
           },
-          "outcome_percentiles": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome Percentiles"
-          },
-          "repayment_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Repayment Rate"
-          }
-        },
-        "required": [
-          "median_earnings",
-          "completion_rate",
-          "repayment_rate",
-          "outcome_percentiles"
-        ],
-        "title": "SchoolProfileOutcomes",
-        "type": "object"
-      },
-      "SchoolProfileResponse": {
-        "properties": {
-          "academics": {
-            "$ref": "#/components/schemas/SchoolProfileAcademics"
-          },
-          "acceptance_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Acceptance Rate"
-          },
-          "campus_life": {
-            "$ref": "#/components/schemas/SchoolProfileCampusLife"
-          },
-          "category_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Category Scores",
-            "type": "object"
-          },
-          "city": {
-            "title": "City",
+          "name": {
+            "title": "Name",
             "type": "string"
           },
-          "cost": {
-            "$ref": "#/components/schemas/SchoolProfileCost"
+          "region": {
+            "enum": [
+              "Northeast",
+              "Southeast",
+              "Midwest",
+              "Southwest",
+              "Mountain",
+              "West",
+              "Territories"
+            ],
+            "title": "Region",
+            "type": "string"
           },
-          "data_confidence_score": {
-            "title": "Data Confidence Score",
-            "type": "number"
+          "school_id": {
+            "title": "School Id",
+            "type": "integer"
           },
-          "data_fields_missing": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Data Fields Missing",
-            "type": "array"
+          "setting": {
+            "anyOf": [
+              {
+                "enum": [
+                  "city",
+                  "suburb",
+                  "town",
+                  "rural"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting"
           },
-          "enrollment": {
+          "size": {
+            "anyOf": [
+              {
+                "enum": [
+                  "small",
+                  "medium",
+                  "large"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "undergraduates": {
             "anyOf": [
               {
                 "type": "integer"
@@ -2609,9 +1237,88 @@
                 "type": "null"
               }
             ],
-            "title": "Enrollment"
+            "title": "Undergraduates"
+          }
+        },
+        "required": [
+          "school_id",
+          "slug",
+          "name",
+          "city",
+          "state",
+          "region",
+          "control",
+          "setting",
+          "size",
+          "undergraduates",
+          "admission_rate",
+          "graduation_rate",
+          "median_earnings",
+          "cost",
+          "chance",
+          "distance_miles",
+          "major",
+          "fit"
+        ],
+        "title": "SchoolCard",
+        "type": "object"
+      },
+      "SchoolIndexEntry": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
           },
-          "fit_score": {
+          "school_id": {
+            "title": "School Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "school_id",
+          "slug",
+          "name",
+          "state"
+        ],
+        "title": "SchoolIndexEntry",
+        "type": "object"
+      },
+      "SchoolProfile": {
+        "properties": {
+          "admissions": {
+            "$ref": "#/components/schemas/Admissions"
+          },
+          "campus": {
+            "$ref": "#/components/schemas/Campus"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "control": {
+            "enum": [
+              "public",
+              "private"
+            ],
+            "title": "Control",
+            "type": "string"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "data_version": {
+            "title": "Data Version",
+            "type": "string"
+          },
+          "latitude": {
             "anyOf": [
               {
                 "type": "number"
@@ -2620,23 +1327,62 @@
                 "type": "null"
               }
             ],
-            "title": "Fit Score"
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
+          "national": {
+            "$ref": "#/components/schemas/NationalMedians"
+          },
+          "nicknames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Nicknames",
+            "type": "array"
+          },
           "outcomes": {
-            "$ref": "#/components/schemas/SchoolProfileOutcomes"
+            "$ref": "#/components/schemas/Outcomes"
+          },
+          "programs": {
+            "description": "Bachelor's programs, highest published earnings first.",
+            "items": {
+              "$ref": "#/components/schemas/ProgramOutcome"
+            },
+            "title": "Programs",
+            "type": "array"
           },
           "region": {
+            "enum": [
+              "Northeast",
+              "Southeast",
+              "Midwest",
+              "Southwest",
+              "Mountain",
+              "West",
+              "Territories"
+            ],
             "title": "Region",
             "type": "string"
           },
           "reporting_years": {
             "additionalProperties": {
-              "type": "integer"
+              "type": "string"
             },
+            "description": "Metric group to the year or cohort it describes.",
             "title": "Reporting Years",
             "type": "object"
           },
@@ -2645,150 +1391,34 @@
             "type": "integer"
           },
           "setting": {
-            "title": "Setting",
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": [
+                  "city",
+                  "suburb",
+                  "town",
+                  "rural"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting"
           },
-          "similar_schools": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Similar Schools",
-            "type": "array"
+          "slug": {
+            "title": "Slug",
+            "type": "string"
           },
           "state": {
             "title": "State",
             "type": "string"
           },
-          "top_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Reasons",
-            "type": "array"
+          "students": {
+            "$ref": "#/components/schemas/StudentBody"
           },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "city",
-          "state",
-          "region",
-          "type",
-          "setting",
-          "enrollment",
-          "acceptance_rate",
-          "academics",
-          "cost",
-          "outcomes",
-          "campus_life",
-          "data_fields_missing",
-          "data_confidence_score",
-          "reporting_years",
-          "fit_score",
-          "category_scores",
-          "top_reasons",
-          "top_tradeoffs",
-          "similar_schools"
-        ],
-        "title": "SchoolProfileResponse",
-        "type": "object"
-      },
-      "SchoolSearchResult": {
-        "properties": {
-          "acceptance_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Acceptance Rate"
-          },
-          "category_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Category Scores",
-            "type": "object"
-          },
-          "city": {
-            "title": "City",
-            "type": "string"
-          },
-          "confidence_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confidence Score"
-          },
-          "enrollment": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enrollment"
-          },
-          "fit_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fit Score"
-          },
-          "graduation_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Graduation Rate"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "net_price": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Price"
-          },
-          "ranking_version": {
+          "website": {
             "anyOf": [
               {
                 "type": "string"
@@ -2797,72 +1427,146 @@
                 "type": "null"
               }
             ],
-            "title": "Ranking Version"
+            "title": "Website"
+          }
+        },
+        "required": [
+          "school_id",
+          "slug",
+          "name",
+          "nicknames",
+          "city",
+          "state",
+          "region",
+          "latitude",
+          "longitude",
+          "control",
+          "setting",
+          "website",
+          "admissions",
+          "costs",
+          "outcomes",
+          "students",
+          "campus",
+          "programs",
+          "national",
+          "reporting_years",
+          "data_version"
+        ],
+        "title": "SchoolProfile",
+        "type": "object"
+      },
+      "SchoolSuggestion": {
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
           },
           "school_id": {
             "title": "School Id",
             "type": "integer"
           },
-          "setting": {
-            "title": "Setting",
+          "slug": {
+            "title": "Slug",
             "type": "string"
           },
           "state": {
             "title": "State",
             "type": "string"
-          },
-          "top_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Reasons",
-            "type": "array"
-          },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
           }
         },
         "required": [
           "school_id",
+          "slug",
           "name",
           "city",
-          "state",
-          "type",
-          "setting",
-          "enrollment",
-          "acceptance_rate",
-          "net_price",
-          "graduation_rate",
-          "fit_score",
-          "confidence_score",
-          "category_scores",
-          "top_reasons",
-          "top_tradeoffs",
-          "ranking_version"
+          "state"
         ],
-        "title": "SchoolSearchResult",
+        "title": "SchoolSuggestion",
         "type": "object"
       },
-      "SearchRequest": {
+      "ScoreRange": {
+        "description": "The middle half of enrolled students who submitted scores.",
         "properties": {
-          "direction": {
-            "default": "asc",
-            "enum": [
-              "asc",
-              "desc"
-            ],
-            "title": "Direction",
-            "type": "string"
+          "high": {
+            "title": "High",
+            "type": "integer"
           },
-          "max_acceptance_rate": {
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "ScoreRange",
+        "type": "object"
+      },
+      "SearchFilters": {
+        "additionalProperties": false,
+        "description": "Hard filters. A school with no data for a filtered field is excluded, and counted in\nSearchResponse.excluded_for_missing_data so the UI can say so.",
+        "properties": {
+          "chances": {
+            "items": {
+              "enum": [
+                "likely",
+                "target",
+                "reach",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Chances",
+            "type": "array"
+          },
+          "controls": {
+            "items": {
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Controls",
+            "type": "array"
+          },
+          "focus": {
+            "items": {
+              "enum": [
+                "hbcu",
+                "hispanic_serving",
+                "tribal",
+                "womens",
+                "religious"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Focus",
+            "type": "array"
+          },
+          "major": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only schools granting bachelor's degrees in it.",
+            "title": "Major"
+          },
+          "max_admission_rate": {
             "anyOf": [
               {
                 "maximum": 1.0,
@@ -2873,11 +1577,12 @@
                 "type": "null"
               }
             ],
-            "title": "Max Acceptance Rate"
+            "title": "Max Admission Rate"
           },
-          "max_enrollment": {
+          "max_cost": {
             "anyOf": [
               {
+                "maximum": 200000.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -2885,9 +1590,24 @@
                 "type": "null"
               }
             ],
-            "title": "Max Enrollment"
+            "description": "Compared with this student's estimated cost.",
+            "title": "Max Cost"
           },
-          "max_graduation_rate": {
+          "max_distance_miles": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needs student.home_zip3.",
+            "title": "Max Distance Miles"
+          },
+          "min_admission_rate": {
             "anyOf": [
               {
                 "maximum": 1.0,
@@ -2898,44 +1618,7 @@
                 "type": "null"
               }
             ],
-            "title": "Max Graduation Rate"
-          },
-          "max_net_price": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Net Price"
-          },
-          "min_acceptance_rate": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Acceptance Rate"
-          },
-          "min_enrollment": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Enrollment"
+            "title": "Min Admission Rate"
           },
           "min_graduation_rate": {
             "anyOf": [
@@ -2950,103 +1633,153 @@
             ],
             "title": "Min Graduation Rate"
           },
-          "min_net_price": {
+          "name": {
+            "default": "",
+            "description": "Matches name, nickname, or city.",
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "enum": [
+                "Northeast",
+                "Southeast",
+                "Midwest",
+                "Southwest",
+                "Mountain",
+                "West",
+                "Territories"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "title": "Regions",
+            "type": "array"
+          },
+          "school_ids": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "integer"
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 60,
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Min Net Price"
+            "title": "School Ids"
+          },
+          "settings": {
+            "items": {
+              "enum": [
+                "city",
+                "suburb",
+                "town",
+                "rural"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Settings",
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Sizes",
+            "type": "array"
+          },
+          "states": {
+            "items": {
+              "pattern": "^[A-Z]{2}$",
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "States",
+            "type": "array"
+          },
+          "test_optional": {
+            "default": false,
+            "title": "Test Optional",
+            "type": "boolean"
+          }
+        },
+        "title": "SearchFilters",
+        "type": "object"
+      },
+      "SearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defaults to the useful direction for the sort key.",
+            "title": "Descending"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "include_points": {
+            "default": false,
+            "description": "Also return map points for every match, not just this page.",
+            "title": "Include Points",
+            "type": "boolean"
           },
           "page": {
             "default": 1,
+            "maximum": 500.0,
             "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
             "default": 20,
-            "maximum": 50.0,
+            "maximum": 60.0,
             "minimum": 1.0,
             "title": "Page Size",
             "type": "integer"
           },
-          "query": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Query"
-          },
-          "region": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Region"
-          },
-          "setting": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Setting"
-          },
           "sort": {
-            "default": "name",
+            "default": "fit",
             "enum": [
+              "fit",
               "name",
-              "acceptance_rate",
+              "cost",
               "graduation_rate",
-              "net_price",
-              "enrollment"
+              "earnings",
+              "admission_rate",
+              "size",
+              "distance"
             ],
             "title": "Sort",
             "type": "string"
           },
-          "state": {
+          "student": {
             "anyOf": [
               {
-                "maxLength": 2,
-                "minLength": 2,
-                "type": "string"
+                "$ref": "#/components/schemas/StudentProfile"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "State"
-          },
-          "type": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type"
+            "description": "Omit for unpersonalized results; fit is then null."
           }
         },
         "title": "SearchRequest",
@@ -3054,177 +1787,67 @@
       },
       "SearchResponse": {
         "properties": {
-          "has_next": {
-            "default": false,
-            "title": "Has Next",
-            "type": "boolean"
+          "data_version": {
+            "title": "Data Version",
+            "type": "string"
+          },
+          "excluded_for_missing_data": {
+            "title": "Excluded For Missing Data",
+            "type": "integer"
           },
           "page": {
-            "default": 1,
             "title": "Page",
             "type": "integer"
           },
           "page_size": {
-            "default": 20,
             "title": "Page Size",
             "type": "integer"
           },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MapPoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "ranking_version": {
+            "title": "Ranking Version",
+            "type": "string"
+          },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/SchoolSearchResult"
+              "$ref": "#/components/schemas/SchoolCard"
             },
             "title": "Results",
             "type": "array"
           },
-          "total_results": {
-            "default": 0,
-            "title": "Total Results",
+          "total": {
+            "title": "Total",
             "type": "integer"
           }
         },
         "required": [
+          "ranking_version",
+          "data_version",
           "results",
           "page",
           "page_size",
-          "total_results",
-          "has_next"
+          "total",
+          "excluded_for_missing_data"
         ],
         "title": "SearchResponse",
         "type": "object"
       },
-      "SemanticSearchRequest": {
+      "SimilarSchool": {
         "properties": {
-          "candidate_limit": {
-            "default": 50,
-            "maximum": 200.0,
-            "minimum": 1.0,
-            "title": "Candidate Limit",
-            "type": "integer"
-          },
-          "filters": {
-            "$ref": "#/components/schemas/SearchRequest"
-          },
-          "preferences": {
-            "$ref": "#/components/schemas/Preference"
-          },
-          "query": {
-            "maxLength": 240,
-            "minLength": 3,
-            "title": "Query",
-            "type": "string"
-          }
-        },
-        "required": [
-          "query"
-        ],
-        "title": "SemanticSearchRequest",
-        "type": "object"
-      },
-      "SemanticSearchResponse": {
-        "example": {
-          "embedding_model": "postgres-fulltext-english",
-          "embedding_type": "school_search_document",
-          "has_next": false,
-          "page": 1,
-          "page_size": 20,
-          "ranking_version": "v1.0",
-          "results": [
-            {
-              "acceptance_rate": 0.52,
-              "category_scores": {
-                "academic": 92.0,
-                "cost": 82.5
-              },
-              "city": "New Haven",
-              "confidence_score": 0.95,
-              "enrollment": 11800,
-              "fit_score": 86.42,
-              "graduation_rate": 0.78,
-              "match_reasons": [
-                "major_match",
-                "setting_match",
-                "cost_value_match"
-              ],
-              "name": "Bayview Technical University",
-              "net_price": 24400,
-              "ranking_version": "v1.0",
-              "school_id": 2,
-              "semantic_score": 0.71,
-              "setting": "Urban",
-              "state": "CT",
-              "top_reasons": [
-                "academic_major_match",
-                "cost_within_budget"
-              ],
-              "top_tradeoffs": [],
-              "type": "Public"
-            }
-          ],
-          "retrieval_mode": "fulltext",
-          "total_results": 1
-        },
-        "properties": {
-          "embedding_model": {
-            "title": "Embedding Model",
-            "type": "string"
-          },
-          "embedding_type": {
-            "title": "Embedding Type",
-            "type": "string"
-          },
-          "has_next": {
-            "default": false,
-            "title": "Has Next",
-            "type": "boolean"
-          },
-          "page": {
-            "default": 1,
-            "title": "Page",
-            "type": "integer"
-          },
-          "page_size": {
-            "default": 20,
-            "title": "Page Size",
-            "type": "integer"
-          },
-          "ranking_version": {
-            "title": "Ranking Version",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/SemanticSearchResult"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "retrieval_mode": {
-            "title": "Retrieval Mode",
-            "type": "string"
-          },
-          "total_results": {
-            "default": 0,
-            "title": "Total Results",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "ranking_version",
-          "embedding_model",
-          "embedding_type",
-          "retrieval_mode",
-          "results",
-          "page",
-          "page_size",
-          "total_results",
-          "has_next"
-        ],
-        "title": "SemanticSearchResponse",
-        "type": "object"
-      },
-      "SemanticSearchResult": {
-        "properties": {
-          "acceptance_rate": {
+          "admission_rate": {
             "anyOf": [
               {
                 "type": "number"
@@ -3233,51 +1856,11 @@
                 "type": "null"
               }
             ],
-            "title": "Acceptance Rate"
-          },
-          "category_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Category Scores",
-            "type": "object"
+            "title": "Admission Rate"
           },
           "city": {
             "title": "City",
             "type": "string"
-          },
-          "confidence_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confidence Score"
-          },
-          "enrollment": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enrollment"
-          },
-          "fit_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fit Score"
           },
           "graduation_rate": {
             "anyOf": [
@@ -3289,13 +1872,6 @@
               }
             ],
             "title": "Graduation Rate"
-          },
-          "match_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Match Reasons",
-            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -3312,832 +1888,391 @@
             ],
             "title": "Net Price"
           },
-          "ranking_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ranking Version"
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
           },
           "school_id": {
             "title": "School Id",
             "type": "integer"
           },
-          "semantic_score": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Semantic Score"
-          },
-          "setting": {
-            "title": "Setting",
+          "slug": {
+            "title": "Slug",
             "type": "string"
           },
           "state": {
             "title": "State",
             "type": "string"
           },
-          "top_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Reasons",
-            "type": "array"
-          },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
+          "undergraduates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undergraduates"
           }
         },
         "required": [
           "school_id",
+          "slug",
           "name",
           "city",
           "state",
-          "type",
-          "setting",
-          "enrollment",
-          "acceptance_rate",
+          "admission_rate",
           "net_price",
           "graduation_rate",
-          "fit_score",
-          "confidence_score",
-          "category_scores",
-          "top_reasons",
-          "top_tradeoffs",
-          "ranking_version",
-          "semantic_score",
-          "match_reasons"
+          "undergraduates",
+          "reasons"
         ],
-        "title": "SemanticSearchResult",
-        "type": "object"
-      },
-      "SensitivityCategoryDriver": {
-        "properties": {
-          "affected_school_count": {
-            "title": "Affected School Count",
-            "type": "integer"
-          },
-          "average_absolute_fit_delta": {
-            "title": "Average Absolute Fit Delta",
-            "type": "number"
-          },
-          "category": {
-            "title": "Category",
-            "type": "string"
-          },
-          "explanation": {
-            "title": "Explanation",
-            "type": "string"
-          }
-        },
-        "required": [
-          "category",
-          "average_absolute_fit_delta",
-          "affected_school_count",
-          "explanation"
-        ],
-        "title": "SensitivityCategoryDriver",
-        "type": "object"
-      },
-      "SensitivityChoiceSummary": {
-        "properties": {
-          "average_rank": {
-            "title": "Average Rank",
-            "type": "number"
-          },
-          "base_rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Rank"
-          },
-          "explanation": {
-            "title": "Explanation",
-            "type": "string"
-          },
-          "max_fit_delta": {
-            "title": "Max Fit Delta",
-            "type": "number"
-          },
-          "max_rank_delta": {
-            "title": "Max Rank Delta",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "base_rank",
-          "average_rank",
-          "max_rank_delta",
-          "max_fit_delta",
-          "explanation"
-        ],
-        "title": "SensitivityChoiceSummary",
-        "type": "object"
-      },
-      "SensitivityConfidenceImpact": {
-        "properties": {
-          "explanation": {
-            "title": "Explanation",
-            "type": "string"
-          },
-          "max_confidence_delta": {
-            "title": "Max Confidence Delta",
-            "type": "number"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "max_confidence_delta",
-          "explanation"
-        ],
-        "title": "SensitivityConfidenceImpact",
-        "type": "object"
-      },
-      "SensitivityRequest": {
-        "example": {
-          "candidate_school_ids": [
-            1,
-            2,
-            3
-          ],
-          "filters": {
-            "page": 1,
-            "page_size": 10
-          },
-          "preferences": {
-            "home_state": "CA",
-            "intended_major": "Computer Science",
-            "max_annual_cost": 32000,
-            "weights": {
-              "academic": 0.25,
-              "admissions_realism": 0.13,
-              "campus": 0.12,
-              "career": 0.2,
-              "cost": 0.2,
-              "location": 0.1
-            }
-          },
-          "scenarios": [
-            {
-              "label": "Cost sensitivity raised",
-              "scenario_id": "cost_focus",
-              "weight_adjustments": {
-                "cost_value": 0.45
-              }
-            }
-          ]
-        },
-        "properties": {
-          "candidate_school_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 20,
-            "title": "Candidate School Ids",
-            "type": "array"
-          },
-          "filters": {
-            "$ref": "#/components/schemas/SearchRequest"
-          },
-          "preferences": {
-            "$ref": "#/components/schemas/Preference"
-          },
-          "scenarios": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityScenario"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Scenarios",
-            "type": "array"
-          }
-        },
-        "required": [
-          "preferences",
-          "scenarios"
-        ],
-        "title": "SensitivityRequest",
-        "type": "object"
-      },
-      "SensitivityResponse": {
-        "properties": {
-          "baseline_results": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivitySchoolMovement"
-            },
-            "title": "Baseline Results",
-            "type": "array"
-          },
-          "baseline_weights": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Baseline Weights",
-            "type": "object"
-          },
-          "category_drivers": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityCategoryDriver"
-            },
-            "title": "Category Drivers",
-            "type": "array"
-          },
-          "confidence_impacts": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityConfidenceImpact"
-            },
-            "title": "Confidence Impacts",
-            "type": "array"
-          },
-          "ranking_version": {
-            "title": "Ranking Version",
-            "type": "string"
-          },
-          "scenarios": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityScenarioResult"
-            },
-            "title": "Scenarios",
-            "type": "array"
-          },
-          "stable_choice_definition": {
-            "title": "Stable Choice Definition",
-            "type": "string"
-          },
-          "stable_schools": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityChoiceSummary"
-            },
-            "title": "Stable Schools",
-            "type": "array"
-          },
-          "summary_messages": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Summary Messages",
-            "type": "array"
-          },
-          "tradeoff_explanations": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tradeoff Explanations",
-            "type": "array"
-          },
-          "volatile_choice_definition": {
-            "title": "Volatile Choice Definition",
-            "type": "string"
-          },
-          "volatile_schools": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivityChoiceSummary"
-            },
-            "title": "Volatile Schools",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ranking_version",
-          "baseline_weights",
-          "stable_choice_definition",
-          "volatile_choice_definition",
-          "baseline_results",
-          "scenarios",
-          "stable_schools",
-          "volatile_schools",
-          "category_drivers",
-          "confidence_impacts",
-          "tradeoff_explanations",
-          "summary_messages"
-        ],
-        "title": "SensitivityResponse",
-        "type": "object"
-      },
-      "SensitivityScenario": {
-        "properties": {
-          "label": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Label",
-            "type": "string"
-          },
-          "scenario_id": {
-            "maxLength": 48,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "title": "Scenario Id",
-            "type": "string"
-          },
-          "weight_adjustments": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "propertyNames": {
-              "enum": [
-                "academic",
-                "academic_fit",
-                "cost",
-                "cost_value",
-                "career",
-                "career_outcomes",
-                "campus",
-                "campus_lifestyle",
-                "location",
-                "prestige_selectivity",
-                "admissions_realism"
-              ]
-            },
-            "title": "Weight Adjustments",
-            "type": "object"
-          }
-        },
-        "required": [
-          "scenario_id",
-          "label"
-        ],
-        "title": "SensitivityScenario",
-        "type": "object"
-      },
-      "SensitivityScenarioResult": {
-        "properties": {
-          "applied_weights": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Applied Weights",
-            "type": "object"
-          },
-          "emphasis_dimension": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Emphasis Dimension"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/SensitivitySchoolMovement"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "scenario_id": {
-            "title": "Scenario Id",
-            "type": "string"
-          },
-          "summary": {
-            "title": "Summary",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id",
-          "label",
-          "applied_weights",
-          "emphasis_dimension",
-          "results",
-          "summary"
-        ],
-        "title": "SensitivityScenarioResult",
-        "type": "object"
-      },
-      "SensitivitySchoolMovement": {
-        "properties": {
-          "base_rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Rank"
-          },
-          "category_drivers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Category Drivers",
-            "type": "array"
-          },
-          "category_scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Category Scores",
-            "type": "object"
-          },
-          "city": {
-            "title": "City",
-            "type": "string"
-          },
-          "confidence_delta": {
-            "title": "Confidence Delta",
-            "type": "number"
-          },
-          "confidence_score": {
-            "title": "Confidence Score",
-            "type": "number"
-          },
-          "explanation": {
-            "title": "Explanation",
-            "type": "string"
-          },
-          "fit_delta": {
-            "title": "Fit Delta",
-            "type": "number"
-          },
-          "fit_score": {
-            "title": "Fit Score",
-            "type": "number"
-          },
-          "movement": {
-            "enum": [
-              "up",
-              "down",
-              "stable",
-              "new",
-              "removed"
-            ],
-            "title": "Movement",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "rank_delta": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rank Delta"
-          },
-          "scenario_rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scenario Rank"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "stability": {
-            "enum": [
-              "stable_choice",
-              "volatile_choice",
-              "watch_choice"
-            ],
-            "title": "Stability",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "top_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Reasons",
-            "type": "array"
-          },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "city",
-          "state",
-          "base_rank",
-          "scenario_rank",
-          "rank_delta",
-          "fit_score",
-          "fit_delta",
-          "confidence_score",
-          "confidence_delta",
-          "category_scores",
-          "category_drivers",
-          "movement",
-          "stability",
-          "top_reasons",
-          "top_tradeoffs",
-          "explanation"
-        ],
-        "title": "SensitivitySchoolMovement",
-        "type": "object"
-      },
-      "SimilarSchoolResult": {
-        "properties": {
-          "acceptance_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Acceptance Rate"
-          },
-          "city": {
-            "title": "City",
-            "type": "string"
-          },
-          "enrollment": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enrollment"
-          },
-          "fit_score": {
-            "anyOf": [
-              {
-                "maximum": 100.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fit Score"
-          },
-          "graduation_rate": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Graduation Rate"
-          },
-          "median_earnings": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Median Earnings"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "net_price": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Price"
-          },
-          "ranking_version": {
-            "title": "Ranking Version",
-            "type": "string"
-          },
-          "school_id": {
-            "title": "School Id",
-            "type": "integer"
-          },
-          "setting": {
-            "title": "Setting",
-            "type": "string"
-          },
-          "similarity_score": {
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Similarity Score",
-            "type": "number"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "top_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Reasons",
-            "type": "array"
-          },
-          "top_tradeoffs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Top Tradeoffs",
-            "type": "array"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          },
-          "variant_applied": {
-            "enum": [
-              "general",
-              "cheaper",
-              "less_selective",
-              "smaller",
-              "stronger_outcomes",
-              "closer_to_home"
-            ],
-            "title": "Variant Applied",
-            "type": "string"
-          }
-        },
-        "required": [
-          "school_id",
-          "name",
-          "city",
-          "state",
-          "type",
-          "setting",
-          "enrollment",
-          "acceptance_rate",
-          "net_price",
-          "graduation_rate",
-          "median_earnings",
-          "similarity_score",
-          "fit_score",
-          "top_reasons",
-          "top_tradeoffs",
-          "variant_applied",
-          "ranking_version"
-        ],
-        "title": "SimilarSchoolResult",
+        "title": "SimilarSchool",
         "type": "object"
       },
       "SimilarSchoolsResponse": {
         "properties": {
-          "embedding_model": {
-            "title": "Embedding Model",
-            "type": "string"
-          },
-          "embedding_type": {
-            "title": "Embedding Type",
-            "type": "string"
-          },
-          "has_next": {
-            "default": false,
-            "title": "Has Next",
-            "type": "boolean"
-          },
-          "page": {
-            "default": 1,
-            "title": "Page",
-            "type": "integer"
-          },
-          "page_size": {
-            "default": 6,
-            "title": "Page Size",
-            "type": "integer"
-          },
-          "ranking_version": {
-            "title": "Ranking Version",
-            "type": "string"
-          },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/SimilarSchoolResult"
+              "$ref": "#/components/schemas/SimilarSchool"
             },
             "title": "Results",
             "type": "array"
           },
-          "retrieval_mode": {
-            "title": "Retrieval Mode",
-            "type": "string"
-          },
-          "source_school_id": {
-            "title": "Source School Id",
-            "type": "integer"
-          },
-          "total_results": {
-            "default": 0,
-            "title": "Total Results",
+          "school_id": {
+            "title": "School Id",
             "type": "integer"
           },
           "variant": {
             "enum": [
-              "general",
+              "overall",
               "cheaper",
-              "less_selective",
-              "smaller",
-              "stronger_outcomes",
-              "closer_to_home"
+              "easier_to_get_into",
+              "higher_graduation"
             ],
             "title": "Variant",
-            "type": "string"
-          },
-          "variant_applied": {
-            "enum": [
-              "general",
-              "cheaper",
-              "less_selective",
-              "smaller",
-              "stronger_outcomes",
-              "closer_to_home"
-            ],
-            "title": "Variant Applied",
             "type": "string"
           }
         },
         "required": [
-          "source_school_id",
+          "school_id",
           "variant",
-          "variant_applied",
-          "ranking_version",
-          "embedding_model",
-          "embedding_type",
-          "retrieval_mode",
-          "results",
-          "page",
-          "page_size",
-          "total_results",
-          "has_next"
+          "results"
         ],
         "title": "SimilarSchoolsResponse",
+        "type": "object"
+      },
+      "StudentBody": {
+        "properties": {
+          "first_generation_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Generation Share"
+          },
+          "race_ethnicity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Race Ethnicity",
+            "type": "object"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "enum": [
+                  "small",
+                  "medium",
+                  "large"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "undergraduates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undergraduates"
+          },
+          "women_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Women Share"
+          }
+        },
+        "required": [
+          "undergraduates",
+          "size",
+          "women_share",
+          "first_generation_share",
+          "race_ethnicity"
+        ],
+        "title": "StudentBody",
+        "type": "object"
+      },
+      "StudentProfile": {
+        "additionalProperties": false,
+        "description": "Every field is optional: an unanswered question is left out of the score, not guessed.",
+        "properties": {
+          "act": {
+            "anyOf": [
+              {
+                "maximum": 36.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act"
+          },
+          "controls": {
+            "items": {
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Controls",
+            "type": "array"
+          },
+          "home_state": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home State"
+          },
+          "home_zip3": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Zip3"
+          },
+          "income": {
+            "anyOf": [
+              {
+                "enum": [
+                  "0-30k",
+                  "30-48k",
+                  "48-75k",
+                  "75-110k",
+                  "110k+"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
+          },
+          "major": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Major slug from GET /meta.",
+            "title": "Major"
+          },
+          "max_annual_cost": {
+            "anyOf": [
+              {
+                "maximum": 200000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Annual Cost"
+          },
+          "max_distance_miles": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Distance Miles"
+          },
+          "regions": {
+            "items": {
+              "enum": [
+                "Northeast",
+                "Southeast",
+                "Midwest",
+                "Southwest",
+                "Mountain",
+                "West",
+                "Territories"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "title": "Regions",
+            "type": "array"
+          },
+          "sat": {
+            "anyOf": [
+              {
+                "maximum": 1600.0,
+                "minimum": 400.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sat"
+          },
+          "settings": {
+            "items": {
+              "enum": [
+                "city",
+                "suburb",
+                "town",
+                "rural"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Settings",
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Sizes",
+            "type": "array"
+          },
+          "strategy": {
+            "default": "balanced",
+            "enum": [
+              "safer",
+              "balanced",
+              "ambitious"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          },
+          "wants": {
+            "items": {
+              "enum": [
+                "small_classes",
+                "housing",
+                "division_1",
+                "research",
+                "graduates_on_time",
+                "low_debt"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Wants",
+            "type": "array"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/Weights"
+          }
+        },
+        "title": "StudentProfile",
+        "type": "object"
+      },
+      "UsageSummary": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyUsage"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CountRow"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "most_saved": {
+            "items": {
+              "$ref": "#/components/schemas/CountRow"
+            },
+            "title": "Most Saved",
+            "type": "array"
+          },
+          "most_viewed": {
+            "items": {
+              "$ref": "#/components/schemas/CountRow"
+            },
+            "title": "Most Viewed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "events",
+          "most_saved",
+          "most_viewed"
+        ],
+        "title": "UsageSummary",
         "type": "object"
       },
       "ValidationError": {
@@ -4179,6 +2314,150 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Weights": {
+        "additionalProperties": false,
+        "properties": {
+          "academics": {
+            "default": 3,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Academics",
+            "type": "integer"
+          },
+          "admissions": {
+            "default": 2,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Admissions",
+            "type": "integer"
+          },
+          "campus": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Campus",
+            "type": "integer"
+          },
+          "cost": {
+            "default": 3,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "integer"
+          },
+          "location": {
+            "default": 2,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Location",
+            "type": "integer"
+          },
+          "outcomes": {
+            "default": 2,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Outcomes",
+            "type": "integer"
+          }
+        },
+        "title": "Weights",
+        "type": "object"
+      },
+      "WorkspaceCreated": {
+        "properties": {
+          "code": {
+            "description": "Shown once. Only its hash is stored.",
+            "title": "Code",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "version",
+          "updated_at"
+        ],
+        "title": "WorkspaceCreated",
+        "type": "object"
+      },
+      "WorkspaceRead": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Data",
+            "type": "object"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data",
+          "version",
+          "updated_at"
+        ],
+        "title": "WorkspaceRead",
+        "type": "object"
+      },
+      "WorkspaceSaved": {
+        "properties": {
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "updated_at"
+        ],
+        "title": "WorkspaceSaved",
+        "type": "object"
+      },
+      "WorkspaceWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "description": "The version this edit started from. 0 when creating.",
+            "minimum": 0.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "data": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Data",
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "base_version"
+        ],
+        "title": "WorkspaceWrite",
+        "type": "object"
       }
     }
   },
@@ -4191,26 +2470,19 @@
   "paths": {
     "/analytics/events": {
       "post": {
-        "operationId": "log_analytics_event_analytics_events_post",
+        "operationId": "create_event_analytics_events_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnalyticsEventCreate"
+                "$ref": "#/components/schemas/EventCreate"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AnalyticsEventResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {
@@ -4224,7 +2496,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Log a privacy-safe analytics event",
+        "summary": "Count something that happened",
         "tags": [
           "analytics"
         ]
@@ -4232,17 +2504,17 @@
     },
     "/analytics/summary": {
       "get": {
-        "operationId": "analytics_summary_analytics_summary_get",
+        "operationId": "summary_analytics_summary_get",
         "parameters": [
           {
             "in": "query",
-            "name": "lookback_days",
+            "name": "days",
             "required": false,
             "schema": {
-              "default": 90,
+              "default": 30,
               "maximum": 365,
               "minimum": 1,
-              "title": "Lookback Days",
+              "title": "Days",
               "type": "integer"
             }
           },
@@ -4268,7 +2540,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnalyticsSummaryResponse"
+                  "$ref": "#/components/schemas/UsageSummary"
                 }
               }
             },
@@ -4285,91 +2557,9 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Return internal analytics and ranking evaluation summary",
+        "summary": "Daily visitors and event totals (operator only)",
         "tags": [
           "analytics"
-        ]
-      }
-    },
-    "/cost-calculator": {
-      "post": {
-        "operationId": "calculate_cost_value_cost_calculator_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CostCalculatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CostCalculatorResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Compare estimated college cost and directional value",
-        "tags": [
-          "cost-calculator"
-        ]
-      }
-    },
-    "/decision/report": {
-      "post": {
-        "operationId": "build_decision_report_decision_report_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecisionReportRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DecisionReportResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Generate a deterministic accepted-school decision report",
-        "tags": [
-          "decision"
         ]
       }
     },
@@ -4395,45 +2585,24 @@
         ]
       }
     },
-    "/rankings": {
-      "post": {
-        "description": "Returns ranked school search cards using structured preferences and deterministic reason codes.",
-        "operationId": "rank_schools_rankings_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RankingRequest"
-              }
-            }
-          },
-          "required": true
-        },
+    "/meta": {
+      "get": {
+        "operationId": "meta_meta_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RankingResponse"
+                  "$ref": "#/components/schemas/MetaResponse"
                 }
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
-        "summary": "Rank schools deterministically",
+        "summary": "Majors, states, national medians, and data vintage",
         "tags": [
-          "rankings"
+          "reference"
         ]
       }
     },
@@ -4459,288 +2628,55 @@
         ]
       }
     },
-    "/schools/search": {
+    "/schools": {
       "get": {
-        "description": "Returns paginated school search cards using structured filters and deterministic sorting.",
-        "operationId": "search_schools_schools_search_get",
+        "operationId": "school_index_schools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SchoolIndexEntry"
+                  },
+                  "title": "Response School Index Schools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Every school's id and name, for the sitemap",
+        "tags": [
+          "reference"
+        ]
+      }
+    },
+    "/schools/suggest": {
+      "get": {
+        "operationId": "suggest_schools_schools_suggest_get",
         "parameters": [
           {
             "in": "query",
-            "name": "query",
-            "required": false,
+            "name": "q",
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 120,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Query"
-            }
-          },
-          {
-            "in": "query",
-            "name": "state",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 2,
-                  "minLength": 2,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "State"
-            }
-          },
-          {
-            "in": "query",
-            "name": "region",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Region"
-            }
-          },
-          {
-            "in": "query",
-            "name": "type",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Type"
-            }
-          },
-          {
-            "in": "query",
-            "name": "setting",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Setting"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_enrollment",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Enrollment"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_enrollment",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Enrollment"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_net_price",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Net Price"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_net_price",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Net Price"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_acceptance_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Acceptance Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_acceptance_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Acceptance Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_graduation_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Graduation Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_graduation_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Graduation Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "name",
-              "enum": [
-                "name",
-                "acceptance_rate",
-                "graduation_rate",
-                "net_price",
-                "enrollment"
-              ],
-              "title": "Sort",
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Q",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "direction",
+            "name": "limit",
             "required": false,
             "schema": {
-              "default": "asc",
-              "enum": [
-                "asc",
-                "desc"
-              ],
-              "title": "Direction",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
+              "default": 8,
+              "maximum": 20,
               "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Page Size",
+              "title": "Limit",
               "type": "integer"
             }
           }
@@ -4750,7 +2686,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SearchResponse"
+                  "items": {
+                    "$ref": "#/components/schemas/SchoolSuggestion"
+                  },
+                  "title": "Response Suggest Schools Schools Suggest Get",
+                  "type": "array"
                 }
               }
             },
@@ -4767,7 +2707,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Structured school search",
+        "summary": "Typeahead by name or nickname",
         "tags": [
           "schools"
         ]
@@ -4775,8 +2715,7 @@
     },
     "/schools/{school_id}": {
       "get": {
-        "description": "Returns a full structured school profile with explicit missing-data metadata.",
-        "operationId": "get_school_profile_schools__school_id__get",
+        "operationId": "school_profile_schools__school_id__get",
         "parameters": [
           {
             "in": "path",
@@ -4786,22 +2725,6 @@
               "title": "School Id",
               "type": "integer"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-Request-ID",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Request-Id"
-            }
           }
         ],
         "responses": {
@@ -4809,7 +2732,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchoolProfileResponse"
+                  "$ref": "#/components/schemas/SchoolProfile"
                 }
               }
             },
@@ -4826,7 +2749,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "School profile",
+        "summary": "Everything published about one school",
         "tags": [
           "schools"
         ]
@@ -4834,8 +2757,7 @@
     },
     "/schools/{school_id}/similar": {
       "get": {
-        "description": "Returns explainable similar-school alternatives with deterministic variant logic.",
-        "operationId": "get_similar_schools_schools__school_id__similar_get",
+        "operationId": "similar_schools__school_id__similar_get",
         "parameters": [
           {
             "in": "path",
@@ -4851,14 +2773,12 @@
             "name": "variant",
             "required": false,
             "schema": {
-              "default": "general",
+              "default": "overall",
               "enum": [
-                "general",
+                "overall",
                 "cheaper",
-                "less_selective",
-                "smaller",
-                "stronger_outcomes",
-                "closer_to_home"
+                "easier_to_get_into",
+                "higher_graduation"
               ],
               "title": "Variant",
               "type": "string"
@@ -4866,245 +2786,13 @@
           },
           {
             "in": "query",
-            "name": "state",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 2,
-                  "minLength": 2,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "State"
-            }
-          },
-          {
-            "in": "query",
-            "name": "region",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Region"
-            }
-          },
-          {
-            "in": "query",
-            "name": "type",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Type"
-            }
-          },
-          {
-            "in": "query",
-            "name": "setting",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 32,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Setting"
-            }
-          },
-          {
-            "in": "query",
-            "name": "home_state",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 2,
-                  "minLength": 2,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Home State"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_net_price",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Net Price"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_net_price",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Net Price"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_acceptance_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Acceptance Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_acceptance_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Acceptance Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_graduation_rate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Graduation Rate"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min_enrollment",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Enrollment"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max_enrollment",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Enrollment"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
+            "name": "limit",
             "required": false,
             "schema": {
               "default": 6,
-              "maximum": 12,
+              "maximum": 20,
               "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "candidate_limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Candidate Limit",
+              "title": "Limit",
               "type": "integer"
             }
           }
@@ -5131,21 +2819,20 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Similar schools",
+        "summary": "Comparable schools",
         "tags": [
           "schools"
         ]
       }
     },
-    "/semantic-search": {
+    "/search": {
       "post": {
-        "description": "Filters schools, retrieves the best matches with Postgres full-text search, applies hard constraints and deterministic fit scoring, and orders by relevance with fit breaking ties.",
-        "operationId": "semantic_search_semantic_search_post",
+        "operationId": "search_schools_search_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SemanticSearchRequest"
+                "$ref": "#/components/schemas/SearchRequest"
               }
             }
           },
@@ -5156,7 +2843,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SemanticSearchResponse"
+                  "$ref": "#/components/schemas/SearchResponse"
                 }
               }
             },
@@ -5173,31 +2860,34 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Semantic school search",
+        "summary": "Filter, personalize, and rank schools",
         "tags": [
-          "semantic-search"
+          "schools"
         ]
       }
     },
-    "/sensitivity": {
-      "post": {
-        "operationId": "analyze_sensitivity_sensitivity_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SensitivityRequest"
-              }
+    "/search/interpret": {
+      "get": {
+        "operationId": "interpret_query_search_interpret_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SensitivityResponse"
+                  "$ref": "#/components/schemas/InterpretResponse"
                 }
               }
             },
@@ -5214,9 +2904,179 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Analyze deterministic ranking sensitivity to preference weights",
+        "summary": "Turn a typed phrase into filters",
         "tags": [
-          "sensitivity"
+          "schools"
+        ]
+      }
+    },
+    "/workspace": {
+      "delete": {
+        "operationId": "delete_workspace_workspace_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-sync-code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 20,
+              "title": "X-Sync-Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete the synced copy",
+        "tags": [
+          "sync"
+        ]
+      },
+      "get": {
+        "operationId": "read_workspace_workspace_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-sync-code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 20,
+              "title": "X-Sync-Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load a synced list",
+        "tags": [
+          "sync"
+        ]
+      },
+      "post": {
+        "operationId": "create_workspace_workspace_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start syncing",
+        "tags": [
+          "sync"
+        ]
+      },
+      "put": {
+        "operationId": "save_workspace_workspace_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-sync-code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 20,
+              "title": "X-Sync-Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save, unless another device saved first (409)",
+        "tags": [
+          "sync"
         ]
       }
     }

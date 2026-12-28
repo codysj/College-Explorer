@@ -1,115 +1,61 @@
-from typing import Annotated
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from sqlalchemy.orm import Session
+from api.deps import get_corpus
+from schemas.schools import SchoolProfile, SimilarSchoolsResponse, SimilarVariant
+from schemas.search import InterpretResponse, SchoolSuggestion, SearchRequest, SearchResponse
+from services.corpus import Corpus
+from services.interpret import interpret
+from services.profiles import build_profile
+from services.search import search, suggest
+from services.similar import similar_schools
 
-from api.deps import get_cache_service, get_db
-from api.routes.analytics import get_analytics_service
-from core.logging import get_logger
-from core.rate_limit import RateLimit
-from repositories.schools import SchoolRepository
-from schemas.similar_schools import SimilarSchoolsRequest, SimilarSchoolsResponse
-from schemas.schools import SchoolProfileResponse, SearchRequest, SearchResponse
-from services.cache import CacheService
-from services.analytics import AnalyticsService
-from schemas.analytics import AnalyticsEventCreate
-from services.similar_schools import SimilarSchoolsService
-from services.schools import SchoolService
+router = APIRouter(tags=["schools"])
 
-# Reads are cheap but search writes an analytics row, so a GET flood is still DB writes.
-router = APIRouter(prefix="/schools", tags=["schools"], dependencies=[Depends(RateLimit("read", limit=240))])
-logger = get_logger(__name__)
+CACHEABLE = "public, max-age=3600"
 
 
-def get_school_service(
-    db: Session = Depends(get_db),
-    cache: CacheService = Depends(get_cache_service),
-) -> SchoolService:
-    return SchoolService(db, cache)
+@router.post("/search", response_model=SearchResponse, summary="Filter, personalize, and rank schools")
+def search_schools(request: SearchRequest, corpus: Corpus = Depends(get_corpus)) -> SearchResponse:
+    return search(corpus, request)
 
 
-def get_similar_schools_service(
-    db: Session = Depends(get_db),
-    cache: CacheService = Depends(get_cache_service),
-) -> SimilarSchoolsService:
-    return SimilarSchoolsService(SchoolRepository(db), cache)
+@router.get("/search/interpret", response_model=InterpretResponse, summary="Turn a typed phrase into filters")
+def interpret_query(
+    q: str = Query(min_length=1, max_length=200), corpus: Corpus = Depends(get_corpus)
+) -> InterpretResponse:
+    return interpret(corpus, q)
 
 
-@router.get(
-    "/search",
-    response_model=SearchResponse,
-    summary="Structured school search",
-    description="Returns paginated school search cards using structured filters and deterministic sorting.",
-)
-def search_schools(
-    filters: Annotated[SearchRequest, Query()],
-    service: SchoolService = Depends(get_school_service),
-    analytics: AnalyticsService = Depends(get_analytics_service),
-) -> SearchResponse:
-    response = service.search_schools(filters)
-    analytics.try_log_event(
-        AnalyticsEventCreate(
-            event_name="search_performed",
-            entity_type="search",
-            metadata={
-                "result_count": response.total_results,
-                "page": response.page,
-                "page_size": response.page_size,
-                "filters": filters.model_dump(mode="json"),
-                "query_present": bool(filters.query),
-                "query_length": len(filters.query or ""),
-            },
-        )
-    )
-    return response
+@router.get("/schools/suggest", response_model=list[SchoolSuggestion], summary="Typeahead by name or nickname")
+def suggest_schools(
+    response: Response,
+    q: str = Query(min_length=1, max_length=80),
+    limit: int = Query(default=8, ge=1, le=20),
+    corpus: Corpus = Depends(get_corpus),
+) -> list[SchoolSuggestion]:
+    response.headers["Cache-Control"] = CACHEABLE
+    return suggest(corpus, q, limit)
 
 
-@router.get(
-    "/{school_id}/similar",
-    response_model=SimilarSchoolsResponse,
-    summary="Similar schools",
-    description="Returns explainable similar-school alternatives with deterministic variant logic.",
-)
-def get_similar_schools(
-    school_id: int,
-    request: Annotated[SimilarSchoolsRequest, Depends()],
-    service: SimilarSchoolsService = Depends(get_similar_schools_service),
-) -> SimilarSchoolsResponse:
-    response = service.get_similar_schools(school_id, request)
-    if response is None:
-        raise HTTPException(status_code=404, detail="School not found.")
-    return response
-
-
-@router.get(
-    "/{school_id}",
-    response_model=SchoolProfileResponse,
-    summary="School profile",
-    description="Returns a full structured school profile with explicit missing-data metadata.",
-)
-def get_school_profile(
-    school_id: int,
-    service: SchoolService = Depends(get_school_service),
-    analytics: AnalyticsService = Depends(get_analytics_service),
-    x_request_id: Annotated[str | None, Header(alias="X-Request-ID")] = None,
-) -> SchoolProfileResponse:
-    profile = service.get_school_profile(school_id)
+@router.get("/schools/{school_id}", response_model=SchoolProfile, summary="Everything published about one school")
+def school_profile(school_id: int, response: Response, corpus: Corpus = Depends(get_corpus)) -> SchoolProfile:
+    profile = build_profile(corpus, school_id)
     if profile is None:
-        logger.info(
-            "school_profile_not_found",
-            extra={
-                "request_id": x_request_id,
-                "school_id": school_id,
-                "failure_reason": "school_id_not_found",
-            },
-        )
         raise HTTPException(status_code=404, detail="School not found.")
-    analytics.try_log_event(
-        AnalyticsEventCreate(
-            event_name="school_profile_viewed",
-            entity_type="school",
-            entity_id=school_id,
-            metadata={"school_name": profile.name},
-        )
-    )
+    response.headers["Cache-Control"] = CACHEABLE
     return profile
+
+
+@router.get("/schools/{school_id}/similar", response_model=SimilarSchoolsResponse, summary="Comparable schools")
+def similar(
+    school_id: int,
+    response: Response,
+    variant: SimilarVariant = "overall",
+    limit: int = Query(default=6, ge=1, le=20),
+    corpus: Corpus = Depends(get_corpus),
+) -> SimilarSchoolsResponse:
+    result = similar_schools(corpus, school_id, variant, limit)
+    if result is None:
+        raise HTTPException(status_code=404, detail="School not found.")
+    response.headers["Cache-Control"] = CACHEABLE
+    return result

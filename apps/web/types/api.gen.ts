@@ -13,8 +13,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log a privacy-safe analytics event */
-        post: operations["log_analytics_event_analytics_events_post"];
+        /** Count something that happened */
+        post: operations["create_event_analytics_events_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28,44 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return internal analytics and ranking evaluation summary */
-        get: operations["analytics_summary_analytics_summary_get"];
+        /** Daily visitors and event totals (operator only) */
+        get: operations["summary_analytics_summary_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/cost-calculator": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Compare estimated college cost and directional value */
-        post: operations["calculate_cost_value_cost_calculator_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/decision/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate a deterministic accepted-school decision report */
-        post: operations["build_decision_report_decision_report_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -92,20 +58,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/rankings": {
+    "/meta": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Majors, states, national medians, and data vintage */
+        get: operations["meta_meta_get"];
         put?: never;
-        /**
-         * Rank schools deterministically
-         * @description Returns ranked school search cards using structured preferences and deterministic reason codes.
-         */
-        post: operations["rank_schools_rankings_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -132,18 +95,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/schools/search": {
+    "/schools": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Structured school search
-         * @description Returns paginated school search cards using structured filters and deterministic sorting.
-         */
-        get: operations["search_schools_schools_search_get"];
+        /** Every school's id and name, for the sitemap */
+        get: operations["school_index_schools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schools/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Typeahead by name or nickname */
+        get: operations["suggest_schools_schools_suggest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -159,11 +136,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * School profile
-         * @description Returns a full structured school profile with explicit missing-data metadata.
-         */
-        get: operations["get_school_profile_schools__school_id__get"];
+        /** Everything published about one school */
+        get: operations["school_profile_schools__school_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -179,11 +153,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Similar schools
-         * @description Returns explainable similar-school alternatives with deterministic variant logic.
-         */
-        get: operations["get_similar_schools_schools__school_id__similar_get"];
+        /** Comparable schools */
+        get: operations["similar_schools__school_id__similar_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -192,7 +163,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/semantic-search": {
+    "/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -201,29 +172,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Semantic school search
-         * @description Filters schools, retrieves the best matches with Postgres full-text search, applies hard constraints and deterministic fit scoring, and orders by relevance with fit breaking ties.
-         */
-        post: operations["semantic_search_semantic_search_post"];
+        /** Filter, personalize, and rank schools */
+        post: operations["search_schools_search_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/sensitivity": {
+    "/search/interpret": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Turn a typed phrase into filters */
+        get: operations["interpret_query_search_interpret_get"];
         put?: never;
-        /** Analyze deterministic ranking sensitivity to preference weights */
-        post: operations["analyze_sensitivity_sensitivity_post"];
+        post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load a synced list */
+        get: operations["read_workspace_workspace_get"];
+        /** Save, unless another device saved first (409) */
+        put: operations["save_workspace_workspace_put"];
+        /** Start syncing */
+        post: operations["create_workspace_workspace_post"];
+        /** Delete the synced copy */
+        delete: operations["delete_workspace_workspace_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -233,523 +221,166 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AffordabilityIndicator */
-        AffordabilityIndicator: {
-            /** Message */
-            message: string;
+        /** Admissions */
+        Admissions: {
+            act: components["schemas"]["ScoreRange"] | null;
+            /** Admission Rate */
+            admission_rate: number | null;
+            /** Open Admission */
+            open_admission: boolean;
+            sat_math: components["schemas"]["ScoreRange"] | null;
+            sat_reading: components["schemas"]["ScoreRange"] | null;
             /**
-             * Status
+             * Test Policy
              * @enum {string}
              */
-            status: "within_budget" | "near_budget" | "above_budget" | "unknown";
+            test_policy: "required" | "recommended" | "considered" | "not_considered" | "unknown";
         };
-        /** AnalyticsCountRow */
-        AnalyticsCountRow: {
+        /** Campus */
+        Campus: {
+            /** Athletics Division */
+            athletics_division: string | null;
+            /** Focus */
+            focus: ("hbcu" | "hispanic_serving" | "tribal" | "womens" | "religious")[];
+            /** Housing */
+            housing: boolean | null;
+            /** Religious Affiliation */
+            religious_affiliation: string | null;
+            /** Research Level */
+            research_level: ("very_high" | "high") | null;
+            /** Student Faculty Ratio */
+            student_faculty_ratio: number | null;
+        };
+        /** CategoryFit */
+        CategoryFit: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "cost" | "academics" | "outcomes" | "admissions" | "location" | "campus";
+            /**
+             * Score
+             * @description 0 to 100, or null when nothing about this school or student is known.
+             */
+            score: number | null;
+            /**
+             * Weight
+             * @description Share of the total after normalizing, 0 to 1.
+             */
+            weight: number;
+        };
+        /** Chance */
+        Chance: {
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "likely" | "target" | "reach" | "unknown";
+            /** Explanation */
+            explanation: string;
+        };
+        /**
+         * CostEstimate
+         * @description One year, after grants, before loans. See docs/scoring-methodology.md.
+         */
+        CostEstimate: {
+            /** Amount */
+            amount: number | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "income" | "average" | "unknown";
+            /**
+             * Budget Difference
+             * @description Budget minus estimate. Negative means over budget.
+             */
+            budget_difference?: number | null;
+            /** Income */
+            income?: ("0-30k" | "30-48k" | "48-75k" | "75-110k" | "110k+") | null;
+            /**
+             * Out Of State Added
+             * @description Tuition difference added for a non-resident at a public school.
+             * @default 0
+             */
+            out_of_state_added?: number;
+        };
+        /** Costs */
+        Costs: {
+            /** Average Grant */
+            average_grant: number | null;
+            /**
+             * Cost Of Attendance
+             * @description Tuition, housing, food, books. In-state at public schools.
+             */
+            cost_of_attendance: number | null;
+            /** Median Debt */
+            median_debt: number | null;
+            /**
+             * Net Price
+             * @description Average after grants. In-state students only at public schools.
+             */
+            net_price: number | null;
+            /** Net Price By Income */
+            net_price_by_income: {
+                [key: string]: number | null;
+            };
+            /** Pell Share */
+            pell_share: number | null;
+            /** Price Calculator Url */
+            price_calculator_url: string | null;
+            /** Tuition In State */
+            tuition_in_state: number | null;
+            /** Tuition Out Of State */
+            tuition_out_of_state: number | null;
+        };
+        /** CountRow */
+        CountRow: {
             /** Count */
             count: number;
             /** Key */
             key: string;
         };
-        /** AnalyticsDistributionRow */
-        AnalyticsDistributionRow: {
-            /** Bucket */
-            bucket: string;
-            /** Count */
-            count: number;
+        /** DailyUsage */
+        DailyUsage: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Events */
+            events: number;
+            /** Visitors */
+            visitors: number;
         };
         /**
-         * AnalyticsEventCreate
-         * @example {
-         *       "entity_id": 2,
-         *       "entity_type": "school",
-         *       "event_name": "school_saved",
-         *       "metadata": {
-         *         "fit_score": 86.4,
-         *         "rank_position": 3,
-         *         "ranking_version": "v1.0",
-         *         "source": "search"
-         *       }
-         *     }
+         * EventCreate
+         * @description Nothing a student typed is accepted: an event is a name and, at most, a school.
          */
-        AnalyticsEventCreate: {
-            /** Entity Id */
-            entity_id?: number | null;
-            /** Entity Type */
-            entity_type?: string | null;
+        EventCreate: {
             /**
-             * Event Name
+             * Event
              * @enum {string}
              */
-            event_name: "search_performed" | "semantic_search_performed" | "school_profile_viewed" | "school_saved" | "school_compared" | "onboarding_completed" | "ranking_generated" | "sensitivity_adjusted" | "decision_report_generated";
-            /** Metadata */
-            metadata?: {
-                [key: string]: string | number | boolean | (string | number | boolean | null)[] | {
-                    [key: string]: string | number | boolean | null;
-                } | null;
-            };
-        };
-        /** AnalyticsEventResponse */
-        AnalyticsEventResponse: {
-            /** Created At */
-            created_at: string | null;
-            /** Entity Id */
-            entity_id: number | null;
-            /** Entity Type */
-            entity_type: string | null;
-            /**
-             * Event Name
-             * @enum {string}
-             */
-            event_name: "search_performed" | "semantic_search_performed" | "school_profile_viewed" | "school_saved" | "school_compared" | "onboarding_completed" | "ranking_generated" | "sensitivity_adjusted" | "decision_report_generated";
-            /** Id */
-            id: number;
-            /** Metadata */
-            metadata: {
-                [key: string]: string | number | boolean | (string | number | boolean | null)[] | {
-                    [key: string]: string | number | boolean | null;
-                } | null;
-            };
-            /** User Id */
-            user_id: number | null;
-        };
-        /** AnalyticsMetricCard */
-        AnalyticsMetricCard: {
-            /** Detail */
-            detail: string;
-            /** Label */
-            label: string;
-            /** Value */
-            value: number | string;
-        };
-        /** AnalyticsRateRow */
-        AnalyticsRateRow: {
-            /** Bucket */
-            bucket: string;
-            /** Denominator */
-            denominator: number;
-            /** Numerator */
-            numerator: number;
-            /** Rate */
-            rate: number;
-        };
-        /** AnalyticsSchoolMetric */
-        AnalyticsSchoolMetric: {
-            /** Count */
-            count: number;
+            event: "visit" | "search" | "school_viewed" | "quiz_completed" | "school_saved" | "schools_compared" | "offers_compared" | "list_shared" | "sync_created";
             /** School Id */
-            school_id: number;
-            /** School Name */
-            school_name: string;
+            school_id?: number | null;
         };
-        /** AnalyticsSummaryResponse */
-        AnalyticsSummaryResponse: {
-            /** Compare Frequency */
-            compare_frequency: components["schemas"]["AnalyticsCountRow"][];
-            /** Event Counts */
-            event_counts: components["schemas"]["AnalyticsCountRow"][];
+        /** Fit */
+        Fit: {
+            /** Categories */
+            categories: components["schemas"]["CategoryFit"][];
             /**
-             * Generated At
-             * Format: date-time
+             * Coverage
+             * @description Share of the weighted score backed by published data.
              */
-            generated_at: string;
-            /** Limitations */
-            limitations: string[];
-            /** Lookback Days */
-            lookback_days: number;
-            /** Metric Cards */
-            metric_cards: components["schemas"]["AnalyticsMetricCard"][];
-            /** Most Saved Schools */
-            most_saved_schools: components["schemas"]["AnalyticsSchoolMetric"][];
-            /** Most Used Filters */
-            most_used_filters: components["schemas"]["AnalyticsCountRow"][];
-            /** Most Viewed Schools */
-            most_viewed_schools: components["schemas"]["AnalyticsSchoolMetric"][];
-            onboarding_completion_rate: components["schemas"]["AnalyticsRateRow"];
-            /** Privacy Note */
-            privacy_note: string;
-            ranking_evaluation: components["schemas"]["RankingEvaluationSummary"];
-            /** Ranking Version Usage */
-            ranking_version_usage: components["schemas"]["AnalyticsCountRow"][];
-            /** Report Generation Frequency */
-            report_generation_frequency: components["schemas"]["AnalyticsCountRow"][];
-            /** Save Rate By Rank Position */
-            save_rate_by_rank_position: components["schemas"]["AnalyticsRateRow"][];
-        };
-        /** CostCalculatorAssumption */
-        "CostCalculatorAssumption-Input": {
-            /** Annual Loan Amount */
-            annual_loan_amount?: number | null;
-            /** Estimated Net Price */
-            estimated_net_price?: number | null;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost?: number | null;
-            /** Grants Aid */
-            grants_aid?: number | null;
-            /**
-             * Loan Interest Rate
-             * @default 0.0639
-             */
-            loan_interest_rate?: number;
-            /**
-             * Loan Term Years
-             * @default 10
-             */
-            loan_term_years?: number;
-            /** Scholarships */
-            scholarships?: number | null;
-            /** School Id */
-            school_id: number;
-            /** Tuition */
-            tuition?: number | null;
-        };
-        /** CostCalculatorAssumption */
-        "CostCalculatorAssumption-Output": {
-            /** Annual Loan Amount */
-            annual_loan_amount: number | null;
-            /** Estimated Net Price */
-            estimated_net_price: number | null;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost: number | null;
-            /** Grants Aid */
-            grants_aid: number | null;
-            /**
-             * Loan Interest Rate
-             * @default 0.0639
-             */
-            loan_interest_rate: number;
-            /**
-             * Loan Term Years
-             * @default 10
-             */
-            loan_term_years: number;
-            /** Scholarships */
-            scholarships: number | null;
-            /** School Id */
-            school_id: number;
-            /** Tuition */
-            tuition: number | null;
-        };
-        /**
-         * CostCalculatorRequest
-         * @example {
-         *       "baseline_school_id": 1,
-         *       "max_annual_family_budget": 30000,
-         *       "schools": [
-         *         {
-         *           "annual_loan_amount": 5500,
-         *           "estimated_net_price": 28000,
-         *           "grants_aid": 6000,
-         *           "scholarships": 8000,
-         *           "school_id": 1
-         *         },
-         *         {
-         *           "annual_loan_amount": 12000,
-         *           "estimated_yearly_cost": 42000,
-         *           "school_id": 2
-         *         }
-         *       ]
-         *     }
-         */
-        CostCalculatorRequest: {
-            /** Baseline School Id */
-            baseline_school_id?: number | null;
-            /** Max Annual Family Budget */
-            max_annual_family_budget?: number | null;
-            /** Schools */
-            schools: components["schemas"]["CostCalculatorAssumption-Input"][];
-        };
-        /** CostCalculatorResponse */
-        CostCalculatorResponse: {
-            /** Baseline School Id */
-            baseline_school_id: number | null;
-            /** Calculator Version */
-            calculator_version: string;
-            /** Comparison Summary */
-            comparison_summary: string[];
-            /** Disclaimer */
-            disclaimer: string;
-            /**
-             * Generated At
-             * Format: date-time
-             */
-            generated_at: string;
-            /** Results */
-            results: components["schemas"]["CostCalculatorSchoolResult"][];
-        };
-        /** CostCalculatorSchoolResult */
-        CostCalculatorSchoolResult: {
-            affordability: components["schemas"]["AffordabilityIndicator"];
-            assumptions: components["schemas"]["CostCalculatorAssumption-Output"];
-            /** City */
-            city: string;
-            /**
-             * Confidence
-             * @enum {string}
-             */
-            confidence: "low" | "medium" | "high";
-            /**
-             * Directional Outcome Adjusted Value
-             * @enum {string}
-             */
-            directional_outcome_adjusted_value: "stronger_value" | "reasonable_value" | "higher_cost_tradeoff" | "uncertain";
-            /** Estimated Debt Exposure */
-            estimated_debt_exposure: number | null;
-            /** Estimated Four Year Total Cost */
-            estimated_four_year_total_cost: number | null;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost: number | null;
-            /** Formulas */
-            formulas: string[];
-            /** Four Year Cost Difference */
-            four_year_cost_difference: number | null;
-            /** Name */
-            name: string;
-            observed_cost_data: components["schemas"]["ObservedCostData"];
-            observed_outcome_data: components["schemas"]["ObservedOutcomeData"];
-            /** Repayment Scenarios */
-            repayment_scenarios: components["schemas"]["RepaymentScenario"][];
-            /** School Id */
-            school_id: number;
-            /** State */
-            state: string;
-            /** Warnings */
-            warnings: string[];
-            /** Yearly Cost Difference */
-            yearly_cost_difference: number | null;
-        };
-        /** DecisionCategoryScoreRow */
-        DecisionCategoryScoreRow: {
-            /** Academic */
-            academic: number | null;
-            /** Admissions Realism */
-            admissions_realism: number | null;
-            /** Campus */
-            campus: number | null;
-            /** Career */
-            career: number | null;
-            /** Cost */
-            cost: number | null;
-            /** Location */
-            location: number | null;
-            /** School Id */
-            school_id: number;
-            /** School Name */
-            school_name: string;
-        };
-        /** DecisionConcernRow */
-        DecisionConcernRow: {
-            /** Questions */
-            questions: string[];
-            /** School Id */
-            school_id: number;
-            /** School Name */
-            school_name: string;
-            /** Unresolved Concern Count */
-            unresolved_concern_count: number;
-        };
-        /** DecisionCostValueRow */
-        DecisionCostValueRow: {
-            /** Affordability Status */
-            affordability_status: string;
-            /** Confidence */
-            confidence: string;
-            /** Directional Value */
-            directional_value: string;
-            /** Estimated Four Year Total Cost */
-            estimated_four_year_total_cost: number | null;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost: number | null;
-            /** School Id */
-            school_id: number;
-            /** School Name */
-            school_name: string;
-            /** Warnings */
-            warnings: string[];
-        };
-        /** DecisionFinalistRankingRow */
-        DecisionFinalistRankingRow: {
-            /** Career Score */
-            career_score: number | null;
-            /** Confidence Score */
-            confidence_score: number;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost: number | null;
-            /** Fit Score */
-            fit_score: number;
-            /** Four Year Cost */
-            four_year_cost: number | null;
-            /** Major Tradeoff */
-            major_tradeoff: string;
-            /** Rank */
-            rank: number;
-            /** School Id */
-            school_id: number;
-            /** School Name */
-            school_name: string;
-        };
-        /**
-         * DecisionOfferInput
-         * @description One accepted or finalist school as the student entered it.
-         *
-         *     Offers live in the student's browser and travel with each report request. The server
-         *     keeps no per-visitor offer store, so there is nothing for one visitor to read of another's.
-         */
-        DecisionOfferInput: {
-            /** Aid Offer */
-            aid_offer?: number | null;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost?: number | null;
-            /** Scholarships */
-            scholarships?: number | null;
-            /** School Id */
-            school_id: number;
-            /**
-             * Status
-             * @default accepted
-             * @enum {string}
-             */
-            status?: "accepted" | "finalist";
-            /** Unresolved Concerns */
-            unresolved_concerns?: string[];
-        };
-        /** DecisionRecommendation */
-        DecisionRecommendation: {
-            /** Label */
-            label: string;
-            /** Rationale */
-            rationale: string;
-            /** School Id */
-            school_id: number | null;
-            /** School Name */
-            school_name: string | null;
-        };
-        /**
-         * DecisionReportRequest
-         * @example {
-         *       "offers": [
-         *         {
-         *           "aid_offer": 12000,
-         *           "estimated_yearly_cost": 24000,
-         *           "school_id": 1,
-         *           "status": "finalist",
-         *           "unresolved_concerns": [
-         *             "Confirm housing cost"
-         *           ]
-         *         },
-         *         {
-         *           "estimated_yearly_cost": 31000,
-         *           "school_id": 2,
-         *           "status": "accepted"
-         *         }
-         *       ],
-         *       "preferences": {
-         *         "home_state": "CA",
-         *         "intended_major": "Computer Science",
-         *         "max_annual_cost": 32000,
-         *         "weights": {
-         *           "academic": 0.25,
-         *           "campus": 0.25,
-         *           "career": 0.25,
-         *           "cost": 0.25
-         *         }
-         *       }
-         *     }
-         */
-        DecisionReportRequest: {
-            /** Max Annual Family Budget */
-            max_annual_family_budget?: number | null;
-            /** Offers */
-            offers: components["schemas"]["DecisionOfferInput"][];
-            preferences?: components["schemas"]["Preference"];
-        };
-        /** DecisionReportResponse */
-        DecisionReportResponse: {
-            best_overall_fit: components["schemas"]["DecisionRecommendation"];
-            best_value: components["schemas"]["DecisionRecommendation"];
-            biggest_unresolved_factor: components["schemas"]["DecisionRecommendation"];
-            /** Category Score Table */
-            category_score_table: components["schemas"]["DecisionCategoryScoreRow"][];
-            /** Confidence Flags */
-            confidence_flags: string[];
-            /** Cost Value Comparison */
-            cost_value_comparison: components["schemas"]["DecisionCostValueRow"][];
-            /**
-             * Decision Confidence
-             * @enum {string}
-             */
-            decision_confidence: "low" | "medium" | "high";
-            /** Disclaimer */
-            disclaimer: string;
-            /** Finalist Ranking Table */
-            finalist_ranking_table: components["schemas"]["DecisionFinalistRankingRow"][];
-            /**
-             * Generated At
-             * Format: date-time
-             */
-            generated_at: string;
-            lowest_risk: components["schemas"]["DecisionRecommendation"];
-            /** Major Tradeoffs */
-            major_tradeoffs: string[];
-            /** Methodology Note */
-            methodology_note: string;
-            /** Ranking Version */
-            ranking_version: string;
-            /** Report Title */
-            report_title: string;
-            /** Report Version */
-            report_version: string;
-            /** Schools */
-            schools: components["schemas"]["DecisionSchoolSummary"][];
-            /** Sensitivity Highlights */
-            sensitivity_highlights: components["schemas"]["DecisionSensitivityHighlight"][];
-            strongest_career_upside: components["schemas"]["DecisionRecommendation"];
-            /** Unresolved Questions */
-            unresolved_questions: components["schemas"]["DecisionConcernRow"][];
-        };
-        /** DecisionSchoolSummary */
-        DecisionSchoolSummary: {
-            /** Category Scores */
-            category_scores: {
-                [key: string]: number;
-            };
-            /** Confidence Flags */
-            confidence_flags: string[];
-            /** Confidence Score */
-            confidence_score: number;
-            /** Estimated Yearly Cost */
-            estimated_yearly_cost: number | null;
-            /** Fit Score */
-            fit_score: number;
-            /** Median Earnings */
-            median_earnings: number | null;
-            /** Name */
-            name: string;
-            /** Net Price */
-            net_price: number | null;
-            /** School Id */
-            school_id: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "accepted" | "finalist";
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-            /** Unresolved Concern Count */
-            unresolved_concern_count: number;
-        };
-        /** DecisionSensitivityHighlight */
-        DecisionSensitivityHighlight: {
-            /** Label */
-            label: string;
-            /** School Id */
-            school_id: number | null;
-            /** School Name */
-            school_name: string | null;
-            /** Summary */
-            summary: string;
+            coverage: number;
+            /** Reasons */
+            reasons: components["schemas"]["Insight"][];
+            /** Score */
+            score: number;
+            /** Tradeoffs */
+            tradeoffs: components["schemas"]["Insight"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -781,148 +412,172 @@ export interface components {
             /** Version */
             version: string;
         };
-        /** ObservedCostData */
-        ObservedCostData: {
-            /** Average Aid */
-            average_aid: number | null;
-            /** Debt Median */
-            debt_median: number | null;
-            /** Net Price */
-            net_price: number | null;
-            /** Tuition In State */
-            tuition_in_state: number | null;
-            /** Tuition Out State */
-            tuition_out_state: number | null;
-        };
-        /** ObservedOutcomeData */
-        ObservedOutcomeData: {
-            /** Graduation Rate */
-            graduation_rate: number | null;
-            /** Median Earnings */
-            median_earnings: number | null;
-            /** Repayment Rate */
-            repayment_rate: number | null;
+        /** Insight */
+        Insight: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "cost" | "academics" | "outcomes" | "admissions" | "location" | "campus";
+            /** Text */
+            text: string;
         };
         /**
-         * Preference
-         * @example {
-         *       "constraints": {
-         *         "region": "West"
-         *       },
-         *       "home_state": "CA",
-         *       "intended_major": "Computer Science",
-         *       "max_annual_cost": 32000,
-         *       "weights": {
-         *         "academic": 0.25,
-         *         "campus": 0.25,
-         *         "career": 0.25,
-         *         "cost": 0.25
-         *       }
-         *     }
+         * InterpretResponse
+         * @description A typed phrase turned into ordinary, removable filters.
          */
-        Preference: {
-            /** Constraints */
-            constraints?: {
-                [key: string]: string | number | boolean | (string | number | boolean | null)[] | {
-                    [key: string]: string | number | boolean | null;
-                } | null;
-            };
-            /** Home State */
-            home_state?: string | null;
-            /** Intended Major */
-            intended_major?: string | null;
-            /** Max Annual Cost */
-            max_annual_cost?: number | null;
-            /** Weights */
-            weights?: {
-                [key: string]: number;
-            };
+        InterpretResponse: {
+            filters: components["schemas"]["SearchFilters"];
+            /** Query */
+            query: string;
+            /** Sort */
+            sort?: ("fit" | "name" | "cost" | "graduation_rate" | "earnings" | "admission_rate" | "size" | "distance") | null;
+            /** Terms */
+            terms: components["schemas"]["InterpretedTerm"][];
         };
-        /** RankingEvaluationSummary */
-        RankingEvaluationSummary: {
-            /** Category Weight Save Correlations */
-            category_weight_save_correlations: components["schemas"]["AnalyticsCountRow"][];
-            /** Compare Rate By Rank Position */
-            compare_rate_by_rank_position: components["schemas"]["AnalyticsRateRow"][];
-            /** Confidence Distribution */
-            confidence_distribution: components["schemas"]["AnalyticsDistributionRow"][];
-            /** Interpretation Notes */
-            interpretation_notes: string[];
-            /** Ranking Version Distribution */
-            ranking_version_distribution: components["schemas"]["AnalyticsCountRow"][];
-            /** Save Rate By Fit Bucket */
-            save_rate_by_fit_bucket: components["schemas"]["AnalyticsRateRow"][];
-            /** Top Reason Code Frequency */
-            top_reason_code_frequency: components["schemas"]["AnalyticsCountRow"][];
+        /** InterpretedTerm */
+        InterpretedTerm: {
+            /**
+             * Label
+             * @description How we read them.
+             */
+            label: string;
+            /**
+             * Text
+             * @description The words this came from.
+             */
+            text: string;
         };
-        /** RankingRequest */
-        RankingRequest: {
-            filters?: components["schemas"]["SearchRequest"];
-            preferences: components["schemas"]["Preference"];
+        JsonValue: unknown;
+        /** MajorOption */
+        MajorOption: {
+            /** Family */
+            family: string;
+            /** Label */
+            label: string;
+            /** Slug */
+            slug: string;
         };
         /**
-         * RankingResponse
-         * @example {
-         *       "has_next": false,
-         *       "page": 1,
-         *       "page_size": 20,
-         *       "ranking_version": "v1.0",
-         *       "results": [
-         *         {
-         *           "acceptance_rate": 0.52,
-         *           "category_scores": {
-         *             "academic": 92,
-         *             "cost": 82.5
-         *           },
-         *           "city": "New Haven",
-         *           "confidence_score": 0.95,
-         *           "enrollment": 11800,
-         *           "fit_score": 86.42,
-         *           "graduation_rate": 0.78,
-         *           "name": "Bayview Technical University",
-         *           "net_price": 24400,
-         *           "ranking_version": "v1.0",
-         *           "school_id": 2,
-         *           "setting": "Urban",
-         *           "state": "CT",
-         *           "top_reasons": [
-         *             "academic_major_match",
-         *             "cost_within_budget"
-         *           ],
-         *           "top_tradeoffs": [
-         *             "admissions_more_selective_than_target"
-         *           ],
-         *           "type": "Public"
-         *         }
-         *       ],
-         *       "total_results": 1
-         *     }
+         * MajorOutcome
+         * @description How the student's chosen major looks at this school.
          */
-        RankingResponse: {
+        MajorOutcome: {
+            /** Debt */
+            debt?: number | null;
             /**
-             * Has Next
-             * @default false
+             * Earnings
+             * @description Median, four years after finishing.
              */
-            has_next: boolean;
+            earnings?: number | null;
+            /** Earnings National */
+            earnings_national?: number | null;
+            /** Label */
+            label: string;
+            /** Offered */
+            offered: boolean;
+            /** Slug */
+            slug: string;
+        };
+        /** MapPoint */
+        MapPoint: {
             /**
-             * Page
-             * @default 1
+             * Band
+             * @enum {string}
              */
-            page: number;
-            /**
-             * Page Size
-             * @default 20
-             */
-            page_size: number;
+            band: "likely" | "target" | "reach" | "unknown";
+            /** Fit */
+            fit: number | null;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /** School Id */
+            school_id: number;
+        };
+        /** MetaResponse */
+        MetaResponse: {
+            /** Data Version */
+            data_version: string;
+            /** Majors */
+            majors: components["schemas"]["MajorOption"][];
+            national: components["schemas"]["NationalMedians"];
+            /** Program Count */
+            program_count: number;
             /** Ranking Version */
             ranking_version: string;
-            /** Results */
-            results: components["schemas"]["SchoolSearchResult"][];
+            /** Refreshed At */
+            refreshed_at: string;
+            /** Reporting Years */
+            reporting_years: {
+                [key: string]: string;
+            };
+            /** School Count */
+            school_count: number;
+            /** States */
+            states: string[];
+        };
+        /**
+         * NationalMedians
+         * @description Medians across every school in the corpus, for context beside a school's own numbers.
+         */
+        NationalMedians: {
+            /** Admission Rate */
+            admission_rate: number;
+            /** Graduation Rate */
+            graduation_rate: number;
+            /** Graduation Rate 4Yr */
+            graduation_rate_4yr: number;
+            /** Median Debt */
+            median_debt: number;
+            /** Median Earnings */
+            median_earnings: number;
+            /** Net Price */
+            net_price: number;
+            /** Retention Rate */
+            retention_rate: number;
+            /** Student Faculty Ratio */
+            student_faculty_ratio: number;
+        };
+        /** Outcomes */
+        Outcomes: {
             /**
-             * Total Results
-             * @default 0
+             * Graduation Rate
+             * @description Within six years.
              */
-            total_results: number;
+            graduation_rate: number | null;
+            /** Graduation Rate 4Yr */
+            graduation_rate_4yr: number | null;
+            /**
+             * Median Earnings
+             * @description Ten years after starting, students who received federal aid.
+             */
+            median_earnings: number | null;
+            /** Retention Rate */
+            retention_rate: number | null;
+        };
+        /** ProgramOutcome */
+        ProgramOutcome: {
+            /** Cip4 */
+            cip4: string;
+            /** Debt */
+            debt: number | null;
+            /**
+             * Earnings
+             * @description Median, four years after finishing.
+             */
+            earnings: number | null;
+            /** Earnings National */
+            earnings_national: number | null;
+            /**
+             * Major
+             * @description Slug of the student-facing major this belongs to, if any.
+             */
+            major: string | null;
+            /** Title */
+            title: string;
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -942,190 +597,203 @@ export interface components {
              */
             timestamp: string;
         };
-        /** RepaymentScenario */
-        RepaymentScenario: {
-            /** Assumption */
-            assumption: string;
-            /** Estimated Monthly Payment */
-            estimated_monthly_payment: number;
-            /** Estimated Total Repaid */
-            estimated_total_repaid: number;
-            /** Interest Rate */
-            interest_rate: number;
-            /** Principal */
-            principal: number;
+        /** SchoolCard */
+        SchoolCard: {
+            /** Admission Rate */
+            admission_rate: number | null;
+            chance: components["schemas"]["Chance"];
+            /** City */
+            city: string;
             /**
-             * Scenario
+             * Control
              * @enum {string}
              */
-            scenario: "base" | "lower_debt" | "higher_debt";
-            /** Term Years */
-            term_years: number;
-        };
-        /** SchoolProfileAcademics */
-        SchoolProfileAcademics: {
+            control: "public" | "private";
+            cost: components["schemas"]["CostEstimate"];
+            /** Distance Miles */
+            distance_miles: number | null;
+            fit: components["schemas"]["Fit"] | null;
             /** Graduation Rate */
             graduation_rate: number | null;
-            /** Majors */
-            majors: string[] | null;
-            /** Popular Majors */
-            popular_majors: string[] | null;
-            /** Retention Rate */
-            retention_rate: number | null;
-            /** Student Faculty Ratio */
-            student_faculty_ratio: number | null;
-        };
-        /** SchoolProfileCampusLife */
-        SchoolProfileCampusLife: {
-            /** Culture Tags */
-            culture_tags: string[] | null;
-            /** Diversity Metrics */
-            diversity_metrics: {
-                [key: string]: number;
-            } | null;
-            /** Greek Life */
-            greek_life: number | null;
-            /** Housing */
-            housing: boolean | null;
-            /** Sports */
-            sports: string | null;
-            /** Weather Band */
-            weather_band: string | null;
-        };
-        /** SchoolProfileCost */
-        SchoolProfileCost: {
-            /** Average Aid */
-            average_aid: number | null;
-            /** Debt Median */
-            debt_median: number | null;
-            /** Net Price */
-            net_price: number | null;
-            /** Tuition In State */
-            tuition_in_state: number | null;
-            /** Tuition Out State */
-            tuition_out_state: number | null;
-        };
-        /** SchoolProfileOutcomes */
-        SchoolProfileOutcomes: {
-            /** Completion Rate */
-            completion_rate: number | null;
+            major: components["schemas"]["MajorOutcome"] | null;
             /** Median Earnings */
             median_earnings: number | null;
-            /** Outcome Percentiles */
-            outcome_percentiles: {
-                [key: string]: number;
-            } | null;
-            /** Repayment Rate */
-            repayment_rate: number | null;
-        };
-        /** SchoolProfileResponse */
-        SchoolProfileResponse: {
-            academics: components["schemas"]["SchoolProfileAcademics"];
-            /** Acceptance Rate */
-            acceptance_rate: number | null;
-            campus_life: components["schemas"]["SchoolProfileCampusLife"];
-            /** Category Scores */
-            category_scores: {
-                [key: string]: number;
-            };
-            /** City */
-            city: string;
-            cost: components["schemas"]["SchoolProfileCost"];
-            /** Data Confidence Score */
-            data_confidence_score: number;
-            /** Data Fields Missing */
-            data_fields_missing: string[];
-            /** Enrollment */
-            enrollment: number | null;
-            /** Fit Score */
-            fit_score: number | null;
             /** Name */
             name: string;
-            outcomes: components["schemas"]["SchoolProfileOutcomes"];
-            /** Region */
-            region: string;
-            /** Reporting Years */
+            /**
+             * Region
+             * @enum {string}
+             */
+            region: "Northeast" | "Southeast" | "Midwest" | "Southwest" | "Mountain" | "West" | "Territories";
+            /** School Id */
+            school_id: number;
+            /** Setting */
+            setting: ("city" | "suburb" | "town" | "rural") | null;
+            /** Size */
+            size: ("small" | "medium" | "large") | null;
+            /** Slug */
+            slug: string;
+            /** State */
+            state: string;
+            /** Undergraduates */
+            undergraduates: number | null;
+        };
+        /** SchoolIndexEntry */
+        SchoolIndexEntry: {
+            /** Name */
+            name: string;
+            /** School Id */
+            school_id: number;
+            /** Slug */
+            slug: string;
+            /** State */
+            state: string;
+        };
+        /** SchoolProfile */
+        SchoolProfile: {
+            admissions: components["schemas"]["Admissions"];
+            campus: components["schemas"]["Campus"];
+            /** City */
+            city: string;
+            /**
+             * Control
+             * @enum {string}
+             */
+            control: "public" | "private";
+            costs: components["schemas"]["Costs"];
+            /** Data Version */
+            data_version: string;
+            /** Latitude */
+            latitude: number | null;
+            /** Longitude */
+            longitude: number | null;
+            /** Name */
+            name: string;
+            national: components["schemas"]["NationalMedians"];
+            /** Nicknames */
+            nicknames: string[];
+            outcomes: components["schemas"]["Outcomes"];
+            /**
+             * Programs
+             * @description Bachelor's programs, highest published earnings first.
+             */
+            programs: components["schemas"]["ProgramOutcome"][];
+            /**
+             * Region
+             * @enum {string}
+             */
+            region: "Northeast" | "Southeast" | "Midwest" | "Southwest" | "Mountain" | "West" | "Territories";
+            /**
+             * Reporting Years
+             * @description Metric group to the year or cohort it describes.
+             */
             reporting_years: {
-                [key: string]: number;
+                [key: string]: string;
             };
             /** School Id */
             school_id: number;
             /** Setting */
-            setting: string;
-            /** Similar Schools */
-            similar_schools: {
-                [key: string]: unknown;
-            }[];
+            setting: ("city" | "suburb" | "town" | "rural") | null;
+            /** Slug */
+            slug: string;
             /** State */
             state: string;
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-            /** Type */
-            type: string;
+            students: components["schemas"]["StudentBody"];
+            /** Website */
+            website: string | null;
         };
-        /** SchoolSearchResult */
-        SchoolSearchResult: {
-            /** Acceptance Rate */
-            acceptance_rate: number | null;
-            /** Category Scores */
-            category_scores: {
-                [key: string]: number;
-            };
+        /** SchoolSuggestion */
+        SchoolSuggestion: {
             /** City */
             city: string;
-            /** Confidence Score */
-            confidence_score: number | null;
-            /** Enrollment */
-            enrollment: number | null;
-            /** Fit Score */
-            fit_score: number | null;
-            /** Graduation Rate */
-            graduation_rate: number | null;
             /** Name */
             name: string;
-            /** Net Price */
-            net_price: number | null;
-            /** Ranking Version */
-            ranking_version: string | null;
             /** School Id */
             school_id: number;
-            /** Setting */
-            setting: string;
+            /** Slug */
+            slug: string;
             /** State */
             state: string;
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-            /** Type */
-            type: string;
+        };
+        /**
+         * ScoreRange
+         * @description The middle half of enrolled students who submitted scores.
+         */
+        ScoreRange: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+        };
+        /**
+         * SearchFilters
+         * @description Hard filters. A school with no data for a filtered field is excluded, and counted in
+         *     SearchResponse.excluded_for_missing_data so the UI can say so.
+         */
+        SearchFilters: {
+            /** Chances */
+            chances?: ("likely" | "target" | "reach" | "unknown")[];
+            /** Controls */
+            controls?: ("public" | "private")[];
+            /** Focus */
+            focus?: ("hbcu" | "hispanic_serving" | "tribal" | "womens" | "religious")[];
+            /**
+             * Major
+             * @description Only schools granting bachelor's degrees in it.
+             */
+            major?: string | null;
+            /** Max Admission Rate */
+            max_admission_rate?: number | null;
+            /**
+             * Max Cost
+             * @description Compared with this student's estimated cost.
+             */
+            max_cost?: number | null;
+            /**
+             * Max Distance Miles
+             * @description Needs student.home_zip3.
+             */
+            max_distance_miles?: number | null;
+            /** Min Admission Rate */
+            min_admission_rate?: number | null;
+            /** Min Graduation Rate */
+            min_graduation_rate?: number | null;
+            /**
+             * Name
+             * @description Matches name, nickname, or city.
+             * @default
+             */
+            name?: string;
+            /** Regions */
+            regions?: ("Northeast" | "Southeast" | "Midwest" | "Southwest" | "Mountain" | "West" | "Territories")[];
+            /** School Ids */
+            school_ids?: number[] | null;
+            /** Settings */
+            settings?: ("city" | "suburb" | "town" | "rural")[];
+            /** Sizes */
+            sizes?: ("small" | "medium" | "large")[];
+            /** States */
+            states?: string[];
+            /**
+             * Test Optional
+             * @default false
+             */
+            test_optional?: boolean;
         };
         /** SearchRequest */
         SearchRequest: {
             /**
-             * Direction
-             * @default asc
-             * @enum {string}
+             * Descending
+             * @description Defaults to the useful direction for the sort key.
              */
-            direction?: "asc" | "desc";
-            /** Max Acceptance Rate */
-            max_acceptance_rate?: number | null;
-            /** Max Enrollment */
-            max_enrollment?: number | null;
-            /** Max Graduation Rate */
-            max_graduation_rate?: number | null;
-            /** Max Net Price */
-            max_net_price?: number | null;
-            /** Min Acceptance Rate */
-            min_acceptance_rate?: number | null;
-            /** Min Enrollment */
-            min_enrollment?: number | null;
-            /** Min Graduation Rate */
-            min_graduation_rate?: number | null;
-            /** Min Net Price */
-            min_net_price?: number | null;
+            descending?: boolean | null;
+            filters?: components["schemas"]["SearchFilters"];
+            /**
+             * Include Points
+             * @description Also return map points for every match, not just this page.
+             * @default false
+             */
+            include_points?: boolean;
             /**
              * Page
              * @default 1
@@ -1136,449 +804,136 @@ export interface components {
              * @default 20
              */
             page_size?: number;
-            /** Query */
-            query?: string | null;
-            /** Region */
-            region?: string | null;
-            /** Setting */
-            setting?: string | null;
             /**
              * Sort
-             * @default name
+             * @default fit
              * @enum {string}
              */
-            sort?: "name" | "acceptance_rate" | "graduation_rate" | "net_price" | "enrollment";
-            /** State */
-            state?: string | null;
-            /** Type */
-            type?: string | null;
+            sort?: "fit" | "name" | "cost" | "graduation_rate" | "earnings" | "admission_rate" | "size" | "distance";
+            /** @description Omit for unpersonalized results; fit is then null. */
+            student?: components["schemas"]["StudentProfile"] | null;
         };
         /** SearchResponse */
         SearchResponse: {
-            /**
-             * Has Next
-             * @default false
-             */
-            has_next: boolean;
-            /**
-             * Page
-             * @default 1
-             */
+            /** Data Version */
+            data_version: string;
+            /** Excluded For Missing Data */
+            excluded_for_missing_data: number;
+            /** Page */
             page: number;
-            /**
-             * Page Size
-             * @default 20
-             */
+            /** Page Size */
             page_size: number;
-            /** Results */
-            results: components["schemas"]["SchoolSearchResult"][];
-            /**
-             * Total Results
-             * @default 0
-             */
-            total_results: number;
-        };
-        /** SemanticSearchRequest */
-        SemanticSearchRequest: {
-            /**
-             * Candidate Limit
-             * @default 50
-             */
-            candidate_limit?: number;
-            filters?: components["schemas"]["SearchRequest"];
-            preferences?: components["schemas"]["Preference"];
-            /** Query */
-            query: string;
-        };
-        /**
-         * SemanticSearchResponse
-         * @example {
-         *       "embedding_model": "postgres-fulltext-english",
-         *       "embedding_type": "school_search_document",
-         *       "has_next": false,
-         *       "page": 1,
-         *       "page_size": 20,
-         *       "ranking_version": "v1.0",
-         *       "results": [
-         *         {
-         *           "acceptance_rate": 0.52,
-         *           "category_scores": {
-         *             "academic": 92,
-         *             "cost": 82.5
-         *           },
-         *           "city": "New Haven",
-         *           "confidence_score": 0.95,
-         *           "enrollment": 11800,
-         *           "fit_score": 86.42,
-         *           "graduation_rate": 0.78,
-         *           "match_reasons": [
-         *             "major_match",
-         *             "setting_match",
-         *             "cost_value_match"
-         *           ],
-         *           "name": "Bayview Technical University",
-         *           "net_price": 24400,
-         *           "ranking_version": "v1.0",
-         *           "school_id": 2,
-         *           "semantic_score": 0.71,
-         *           "setting": "Urban",
-         *           "state": "CT",
-         *           "top_reasons": [
-         *             "academic_major_match",
-         *             "cost_within_budget"
-         *           ],
-         *           "top_tradeoffs": [],
-         *           "type": "Public"
-         *         }
-         *       ],
-         *       "retrieval_mode": "fulltext",
-         *       "total_results": 1
-         *     }
-         */
-        SemanticSearchResponse: {
-            /** Embedding Model */
-            embedding_model: string;
-            /** Embedding Type */
-            embedding_type: string;
-            /**
-             * Has Next
-             * @default false
-             */
-            has_next: boolean;
-            /**
-             * Page
-             * @default 1
-             */
-            page: number;
-            /**
-             * Page Size
-             * @default 20
-             */
-            page_size: number;
+            /** Points */
+            points?: components["schemas"]["MapPoint"][] | null;
             /** Ranking Version */
             ranking_version: string;
             /** Results */
-            results: components["schemas"]["SemanticSearchResult"][];
-            /** Retrieval Mode */
-            retrieval_mode: string;
-            /**
-             * Total Results
-             * @default 0
-             */
-            total_results: number;
+            results: components["schemas"]["SchoolCard"][];
+            /** Total */
+            total: number;
         };
-        /** SemanticSearchResult */
-        SemanticSearchResult: {
-            /** Acceptance Rate */
-            acceptance_rate: number | null;
-            /** Category Scores */
-            category_scores: {
-                [key: string]: number;
-            };
+        /** SimilarSchool */
+        SimilarSchool: {
+            /** Admission Rate */
+            admission_rate: number | null;
             /** City */
             city: string;
-            /** Confidence Score */
-            confidence_score: number | null;
-            /** Enrollment */
-            enrollment: number | null;
-            /** Fit Score */
-            fit_score: number | null;
             /** Graduation Rate */
             graduation_rate: number | null;
-            /** Match Reasons */
-            match_reasons: string[];
             /** Name */
             name: string;
             /** Net Price */
             net_price: number | null;
-            /** Ranking Version */
-            ranking_version: string | null;
+            /** Reasons */
+            reasons: string[];
             /** School Id */
             school_id: number;
-            /** Semantic Score */
-            semantic_score: number | null;
-            /** Setting */
-            setting: string;
+            /** Slug */
+            slug: string;
             /** State */
             state: string;
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-            /** Type */
-            type: string;
-        };
-        /** SensitivityCategoryDriver */
-        SensitivityCategoryDriver: {
-            /** Affected School Count */
-            affected_school_count: number;
-            /** Average Absolute Fit Delta */
-            average_absolute_fit_delta: number;
-            /** Category */
-            category: string;
-            /** Explanation */
-            explanation: string;
-        };
-        /** SensitivityChoiceSummary */
-        SensitivityChoiceSummary: {
-            /** Average Rank */
-            average_rank: number;
-            /** Base Rank */
-            base_rank: number | null;
-            /** Explanation */
-            explanation: string;
-            /** Max Fit Delta */
-            max_fit_delta: number;
-            /** Max Rank Delta */
-            max_rank_delta: number;
-            /** Name */
-            name: string;
-            /** School Id */
-            school_id: number;
-        };
-        /** SensitivityConfidenceImpact */
-        SensitivityConfidenceImpact: {
-            /** Explanation */
-            explanation: string;
-            /** Max Confidence Delta */
-            max_confidence_delta: number;
-            /** Name */
-            name: string;
-            /** School Id */
-            school_id: number;
-        };
-        /**
-         * SensitivityRequest
-         * @example {
-         *       "candidate_school_ids": [
-         *         1,
-         *         2,
-         *         3
-         *       ],
-         *       "filters": {
-         *         "page": 1,
-         *         "page_size": 10
-         *       },
-         *       "preferences": {
-         *         "home_state": "CA",
-         *         "intended_major": "Computer Science",
-         *         "max_annual_cost": 32000,
-         *         "weights": {
-         *           "academic": 0.25,
-         *           "admissions_realism": 0.13,
-         *           "campus": 0.12,
-         *           "career": 0.2,
-         *           "cost": 0.2,
-         *           "location": 0.1
-         *         }
-         *       },
-         *       "scenarios": [
-         *         {
-         *           "label": "Cost sensitivity raised",
-         *           "scenario_id": "cost_focus",
-         *           "weight_adjustments": {
-         *             "cost_value": 0.45
-         *           }
-         *         }
-         *       ]
-         *     }
-         */
-        SensitivityRequest: {
-            /** Candidate School Ids */
-            candidate_school_ids?: number[];
-            filters?: components["schemas"]["SearchRequest"];
-            preferences: components["schemas"]["Preference"];
-            /** Scenarios */
-            scenarios: components["schemas"]["SensitivityScenario"][];
-        };
-        /** SensitivityResponse */
-        SensitivityResponse: {
-            /** Baseline Results */
-            baseline_results: components["schemas"]["SensitivitySchoolMovement"][];
-            /** Baseline Weights */
-            baseline_weights: {
-                [key: string]: number;
-            };
-            /** Category Drivers */
-            category_drivers: components["schemas"]["SensitivityCategoryDriver"][];
-            /** Confidence Impacts */
-            confidence_impacts: components["schemas"]["SensitivityConfidenceImpact"][];
-            /** Ranking Version */
-            ranking_version: string;
-            /** Scenarios */
-            scenarios: components["schemas"]["SensitivityScenarioResult"][];
-            /** Stable Choice Definition */
-            stable_choice_definition: string;
-            /** Stable Schools */
-            stable_schools: components["schemas"]["SensitivityChoiceSummary"][];
-            /** Summary Messages */
-            summary_messages: string[];
-            /** Tradeoff Explanations */
-            tradeoff_explanations: string[];
-            /** Volatile Choice Definition */
-            volatile_choice_definition: string;
-            /** Volatile Schools */
-            volatile_schools: components["schemas"]["SensitivityChoiceSummary"][];
-        };
-        /** SensitivityScenario */
-        SensitivityScenario: {
-            /** Label */
-            label: string;
-            /** Scenario Id */
-            scenario_id: string;
-            /** Weight Adjustments */
-            weight_adjustments?: {
-                [key: string]: number;
-            };
-        };
-        /** SensitivityScenarioResult */
-        SensitivityScenarioResult: {
-            /** Applied Weights */
-            applied_weights: {
-                [key: string]: number;
-            };
-            /** Emphasis Dimension */
-            emphasis_dimension: string | null;
-            /** Label */
-            label: string;
-            /** Results */
-            results: components["schemas"]["SensitivitySchoolMovement"][];
-            /** Scenario Id */
-            scenario_id: string;
-            /** Summary */
-            summary: string;
-        };
-        /** SensitivitySchoolMovement */
-        SensitivitySchoolMovement: {
-            /** Base Rank */
-            base_rank: number | null;
-            /** Category Drivers */
-            category_drivers: string[];
-            /** Category Scores */
-            category_scores: {
-                [key: string]: number;
-            };
-            /** City */
-            city: string;
-            /** Confidence Delta */
-            confidence_delta: number;
-            /** Confidence Score */
-            confidence_score: number;
-            /** Explanation */
-            explanation: string;
-            /** Fit Delta */
-            fit_delta: number;
-            /** Fit Score */
-            fit_score: number;
-            /**
-             * Movement
-             * @enum {string}
-             */
-            movement: "up" | "down" | "stable" | "new" | "removed";
-            /** Name */
-            name: string;
-            /** Rank Delta */
-            rank_delta: number | null;
-            /** Scenario Rank */
-            scenario_rank: number | null;
-            /** School Id */
-            school_id: number;
-            /**
-             * Stability
-             * @enum {string}
-             */
-            stability: "stable_choice" | "volatile_choice" | "watch_choice";
-            /** State */
-            state: string;
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-        };
-        /** SimilarSchoolResult */
-        SimilarSchoolResult: {
-            /** Acceptance Rate */
-            acceptance_rate: number | null;
-            /** City */
-            city: string;
-            /** Enrollment */
-            enrollment: number | null;
-            /** Fit Score */
-            fit_score: number | null;
-            /** Graduation Rate */
-            graduation_rate: number | null;
-            /** Median Earnings */
-            median_earnings: number | null;
-            /** Name */
-            name: string;
-            /** Net Price */
-            net_price: number | null;
-            /** Ranking Version */
-            ranking_version: string;
-            /** School Id */
-            school_id: number;
-            /** Setting */
-            setting: string;
-            /** Similarity Score */
-            similarity_score: number;
-            /** State */
-            state: string;
-            /** Top Reasons */
-            top_reasons: string[];
-            /** Top Tradeoffs */
-            top_tradeoffs: string[];
-            /** Type */
-            type: string;
-            /**
-             * Variant Applied
-             * @enum {string}
-             */
-            variant_applied: "general" | "cheaper" | "less_selective" | "smaller" | "stronger_outcomes" | "closer_to_home";
+            /** Undergraduates */
+            undergraduates: number | null;
         };
         /** SimilarSchoolsResponse */
         SimilarSchoolsResponse: {
-            /** Embedding Model */
-            embedding_model: string;
-            /** Embedding Type */
-            embedding_type: string;
-            /**
-             * Has Next
-             * @default false
-             */
-            has_next: boolean;
-            /**
-             * Page
-             * @default 1
-             */
-            page: number;
-            /**
-             * Page Size
-             * @default 6
-             */
-            page_size: number;
-            /** Ranking Version */
-            ranking_version: string;
             /** Results */
-            results: components["schemas"]["SimilarSchoolResult"][];
-            /** Retrieval Mode */
-            retrieval_mode: string;
-            /** Source School Id */
-            source_school_id: number;
-            /**
-             * Total Results
-             * @default 0
-             */
-            total_results: number;
+            results: components["schemas"]["SimilarSchool"][];
+            /** School Id */
+            school_id: number;
             /**
              * Variant
              * @enum {string}
              */
-            variant: "general" | "cheaper" | "less_selective" | "smaller" | "stronger_outcomes" | "closer_to_home";
+            variant: "overall" | "cheaper" | "easier_to_get_into" | "higher_graduation";
+        };
+        /** StudentBody */
+        StudentBody: {
+            /** First Generation Share */
+            first_generation_share: number | null;
+            /** Race Ethnicity */
+            race_ethnicity: {
+                [key: string]: number;
+            };
+            /** Size */
+            size: ("small" | "medium" | "large") | null;
+            /** Undergraduates */
+            undergraduates: number | null;
+            /** Women Share */
+            women_share: number | null;
+        };
+        /**
+         * StudentProfile
+         * @description Every field is optional: an unanswered question is left out of the score, not guessed.
+         */
+        StudentProfile: {
+            /** Act */
+            act?: number | null;
+            /** Controls */
+            controls?: ("public" | "private")[];
+            /** Home State */
+            home_state?: string | null;
+            /** Home Zip3 */
+            home_zip3?: string | null;
+            /** Income */
+            income?: ("0-30k" | "30-48k" | "48-75k" | "75-110k" | "110k+") | null;
             /**
-             * Variant Applied
+             * Major
+             * @description Major slug from GET /meta.
+             */
+            major?: string | null;
+            /** Max Annual Cost */
+            max_annual_cost?: number | null;
+            /** Max Distance Miles */
+            max_distance_miles?: number | null;
+            /** Regions */
+            regions?: ("Northeast" | "Southeast" | "Midwest" | "Southwest" | "Mountain" | "West" | "Territories")[];
+            /** Sat */
+            sat?: number | null;
+            /** Settings */
+            settings?: ("city" | "suburb" | "town" | "rural")[];
+            /** Sizes */
+            sizes?: ("small" | "medium" | "large")[];
+            /**
+             * Strategy
+             * @default balanced
              * @enum {string}
              */
-            variant_applied: "general" | "cheaper" | "less_selective" | "smaller" | "stronger_outcomes" | "closer_to_home";
+            strategy?: "safer" | "balanced" | "ambitious";
+            /** Wants */
+            wants?: ("small_classes" | "housing" | "division_1" | "research" | "graduates_on_time" | "low_debt")[];
+            weights?: components["schemas"]["Weights"];
+        };
+        /** UsageSummary */
+        UsageSummary: {
+            /** Days */
+            days: components["schemas"]["DailyUsage"][];
+            /** Events */
+            events: components["schemas"]["CountRow"][];
+            /** Most Saved */
+            most_saved: components["schemas"]["CountRow"][];
+            /** Most Viewed */
+            most_viewed: components["schemas"]["CountRow"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -1593,6 +948,90 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** Weights */
+        Weights: {
+            /**
+             * Academics
+             * @default 3
+             */
+            academics?: number;
+            /**
+             * Admissions
+             * @default 2
+             */
+            admissions?: number;
+            /**
+             * Campus
+             * @default 1
+             */
+            campus?: number;
+            /**
+             * Cost
+             * @default 3
+             */
+            cost?: number;
+            /**
+             * Location
+             * @default 2
+             */
+            location?: number;
+            /**
+             * Outcomes
+             * @default 2
+             */
+            outcomes?: number;
+        };
+        /** WorkspaceCreated */
+        WorkspaceCreated: {
+            /**
+             * Code
+             * @description Shown once. Only its hash is stored.
+             */
+            code: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** WorkspaceRead */
+        WorkspaceRead: {
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** WorkspaceSaved */
+        WorkspaceSaved: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** WorkspaceWrite */
+        WorkspaceWrite: {
+            /**
+             * Base Version
+             * @description The version this edit started from. 0 when creating.
+             */
+            base_version: number;
+            /** Data */
+            data: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -1602,7 +1041,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    log_analytics_event_analytics_events_post: {
+    create_event_analytics_events_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1611,18 +1050,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnalyticsEventCreate"];
+                "application/json": components["schemas"]["EventCreate"];
             };
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["AnalyticsEventResponse"];
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1635,10 +1072,10 @@ export interface operations {
             };
         };
     };
-    analytics_summary_analytics_summary_get: {
+    summary_analytics_summary_get: {
         parameters: {
             query?: {
-                lookback_days?: number;
+                days?: number;
             };
             header?: {
                 "x-analytics-token"?: string | null;
@@ -1654,73 +1091,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AnalyticsSummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    calculate_cost_value_cost_calculator_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CostCalculatorRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CostCalculatorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    build_decision_report_decision_report_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecisionReportRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DecisionReportResponse"];
+                    "application/json": components["schemas"]["UsageSummary"];
                 };
             };
             /** @description Validation Error */
@@ -1754,18 +1125,14 @@ export interface operations {
             };
         };
     };
-    rank_schools_rankings_post: {
+    meta_meta_get: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RankingRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -1773,16 +1140,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RankingResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["MetaResponse"];
                 };
             };
         };
@@ -1807,26 +1165,31 @@ export interface operations {
             };
         };
     };
-    search_schools_schools_search_get: {
+    school_index_schools_get: {
         parameters: {
-            query?: {
-                query?: string | null;
-                state?: string | null;
-                region?: string | null;
-                type?: string | null;
-                setting?: string | null;
-                min_enrollment?: number | null;
-                max_enrollment?: number | null;
-                min_net_price?: number | null;
-                max_net_price?: number | null;
-                min_acceptance_rate?: number | null;
-                max_acceptance_rate?: number | null;
-                min_graduation_rate?: number | null;
-                max_graduation_rate?: number | null;
-                sort?: "name" | "acceptance_rate" | "graduation_rate" | "net_price" | "enrollment";
-                direction?: "asc" | "desc";
-                page?: number;
-                page_size?: number;
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolIndexEntry"][];
+                };
+            };
+        };
+    };
+    suggest_schools_schools_suggest_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -1840,7 +1203,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SearchResponse"];
+                    "application/json": components["schemas"]["SchoolSuggestion"][];
                 };
             };
             /** @description Validation Error */
@@ -1854,12 +1217,10 @@ export interface operations {
             };
         };
     };
-    get_school_profile_schools__school_id__get: {
+    school_profile_schools__school_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Request-ID"?: string | null;
-            };
+            header?: never;
             path: {
                 school_id: number;
             };
@@ -1873,7 +1234,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SchoolProfileResponse"];
+                    "application/json": components["schemas"]["SchoolProfile"];
                 };
             };
             /** @description Validation Error */
@@ -1887,25 +1248,11 @@ export interface operations {
             };
         };
     };
-    get_similar_schools_schools__school_id__similar_get: {
+    similar_schools__school_id__similar_get: {
         parameters: {
             query?: {
-                variant?: "general" | "cheaper" | "less_selective" | "smaller" | "stronger_outcomes" | "closer_to_home";
-                state?: string | null;
-                region?: string | null;
-                type?: string | null;
-                setting?: string | null;
-                home_state?: string | null;
-                min_net_price?: number | null;
-                max_net_price?: number | null;
-                min_acceptance_rate?: number | null;
-                max_acceptance_rate?: number | null;
-                min_graduation_rate?: number | null;
-                min_enrollment?: number | null;
-                max_enrollment?: number | null;
-                page?: number;
-                page_size?: number;
-                candidate_limit?: number;
+                variant?: "overall" | "cheaper" | "easier_to_get_into" | "higher_graduation";
+                limit?: number;
             };
             header?: never;
             path: {
@@ -1935,7 +1282,7 @@ export interface operations {
             };
         };
     };
-    semantic_search_semantic_search_post: {
+    search_schools_search_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1944,7 +1291,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SemanticSearchRequest"];
+                "application/json": components["schemas"]["SearchRequest"];
             };
         };
         responses: {
@@ -1954,7 +1301,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SemanticSearchResponse"];
+                    "application/json": components["schemas"]["SearchResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1968,16 +1315,80 @@ export interface operations {
             };
         };
     };
-    analyze_sensitivity_sensitivity_post: {
+    interpret_query_search_interpret_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterpretResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_workspace_workspace_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "x-sync-code": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_workspace_workspace_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sync-code": string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SensitivityRequest"];
+                "application/json": components["schemas"]["WorkspaceWrite"];
             };
         };
         responses: {
@@ -1987,8 +1398,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SensitivityResponse"];
+                    "application/json": components["schemas"]["WorkspaceSaved"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_workspace_workspace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workspace_workspace_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sync-code": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

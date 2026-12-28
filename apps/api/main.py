@@ -2,14 +2,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 
-from api.routes.health import router as health_router
-from api.routes.analytics import router as analytics_router
-from api.routes.cost_calculator import router as cost_calculator_router
-from api.routes.decision import router as decision_router
-from api.routes.rankings import router as rankings_router
-from api.routes.semantic_search import router as semantic_search_router
-from api.routes.sensitivity import router as sensitivity_router
-from api.routes.schools import router as schools_router
+from api.routes import analytics, health, meta, schools, workspaces
 from core.config import get_settings
 from core.errors import register_exception_handlers
 from core.logging import configure_logging
@@ -45,8 +38,8 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
             allow_credentials=False,
-            allow_methods=["GET", "POST", "OPTIONS"],
-            allow_headers=["*"],
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
+            allow_headers=["Content-Type", "X-Sync-Code", "X-Analytics-Token"],
         )
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
@@ -55,14 +48,8 @@ def create_app() -> FastAPI:
             response.headers.setdefault(header, value)
         return response
 
-    app.include_router(health_router)
-    app.include_router(schools_router)
-    app.include_router(rankings_router)
-    app.include_router(semantic_search_router)
-    app.include_router(decision_router)
-    app.include_router(cost_calculator_router)
-    app.include_router(sensitivity_router)
-    app.include_router(analytics_router)
+    for module in (health, meta, schools, workspaces, analytics):
+        app.include_router(module.router)
     register_exception_handlers(app)
     return app
 
