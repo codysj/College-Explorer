@@ -112,5 +112,6 @@ export function track(event: EventName, schoolId?: number) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ event, school_id: schoolId ?? null }),
     keepalive: true,
-  }).catch(() => {});
+    // The reply is read only so it ends: a browser holds the connection open for one nobody reads.
+  }).then((response) => response.text()).catch(() => {});
 }

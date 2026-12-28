@@ -71,6 +71,12 @@ measured in `data/evaluation/`, and it is not a clear win; the visible, removabl
 ships. Words it cannot use are named on the page. "Not in Texas" is one of them: reading a negation
 as its opposite was the worst bug found in review, and saying so beats guessing.
 
+Filters live in the page address, so a search can be bookmarked and the back button works. A phrase
+that mentions a score or an income does not: it travels in the URL fragment and a POST body, gets no
+suggestions while it is typed, and the page keeps only the filters. One gap remains. A search
+submitted before the page's script has loaded is an ordinary form, and its address reaches the web
+host once.
+
 A visitor who has answered nothing sees the same ranking run on price, graduation, and pay, labeled
 "best overall value". Sorting by size led with online universities, and by graduation rate with
 schools of 200 students.
@@ -141,3 +147,18 @@ visitor. An honest undercount is better than an identifier.
 Playwright used to run against 235 lines of mocked responses, which had drifted from the API
 before. The dataset is committed and deterministic, so end-to-end tests now run against the real
 API, database, and corpus.
+
+## D15. The page sits in a keyed fragment, and address changes wait a tick
+
+About one slow first visit in 70 lost the server's page: React reported a hydration mismatch and
+rebuilt the document, and the questions then stayed on "Loading your answers…" for good. It looked
+like a flaky test. Recording what React expected when it gave up showed the same thing every time.
+Next hands the layout a page whose code may still be downloading. When that page is the direct child
+of a plain element, here `<main>`, React enters the element, pauses, and on the retry looks for
+`<main>` inside itself.
+
+So `app/layout.tsx` puts a keyed `<Fragment>` between them, which has no place in the HTML to lose.
+With scripts delayed at random, failures went from 21 in 1,443 loads to none in 1,839. A mismatch can
+still come from outside, such as an extension that edits the page, so `replaceAddress` in
+`lib/utils.ts` waits until Next is listening before it changes the address. A test in
+`tests/start.spec.ts` forces that case. The fragment can go once React fixes the retry.

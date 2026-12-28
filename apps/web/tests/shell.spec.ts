@@ -108,6 +108,16 @@ test("a glossary term opens by keyboard and closes with Esc", async ({ page }) =
   await expect(note).toBeHidden();
 });
 
+test("a glossary term still explains itself on a phone without popovers", async ({ page }) => {
+  await page.addInitScript(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).popover; });
+  await page.goto("/");
+  const dialog = page.waitForEvent("dialog");
+  void page.getByRole("button", { name: "Sticker price" }).click();
+  const shown = await dialog;
+  expect(shown.message()).toContain("before any aid");
+  await shown.accept();
+});
+
 test("no page scrolls sideways at 360px, and every tab target is big enough", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   for (const route of ROUTES) {

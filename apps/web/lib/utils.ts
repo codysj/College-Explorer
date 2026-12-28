@@ -16,6 +16,16 @@ export const isPersonal = (phrase: string) =>
 /** Explore for a phrase. A personal one goes after the #, which browsers never send, and Explore takes it out from there. */
 export const exploreHref = (phrase: string) => `/explore${isPersonal(phrase) ? "#" : "?"}q=${encodeURIComponent(phrase)}`;
 
+/**
+ * Change the address from an effect. Next hears of a change by replacing history.replaceState, and it
+ * does that after the page's own first effects when the browser has to build the page itself, so a
+ * change made at once could go unheard. Returns the effect's cleanup.
+ */
+export function replaceAddress(url: string, state: object | null = null) {
+  const timer = setTimeout(() => window.history.replaceState(state, "", url));
+  return () => clearTimeout(timer);
+}
+
 /** Save text as a file from the browser. */
 export function download(filename: string, content: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));

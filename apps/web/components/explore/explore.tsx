@@ -248,12 +248,14 @@ export function Explore({ meta }: { meta: Meta | null }) {
           {showWeights && <WeightSliders stepHref={stepHref} className="mt-1 grid grid-cols-2 gap-x-4 text-sm md:grid-cols-3 md:gap-x-6 xl:grid-cols-6" />}
         </section>
       )}
-      {ready && !student && !showWeights && <QuestionsPrompt />}
+      {/* In the server's page too, so it does not push the list down when it arrives. The layout's script
+          marks a returning student before the first paint, who should not see it flash by. */}
+      {!student && !showWeights && <QuestionsPrompt className={ready ? undefined : "[html[data-returning]_&]:invisible"} />}
 
       <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <h2 id="results" ref={results} tabIndex={-1} className="scroll-mt-20 text-xl outline-none md:text-xl">{ready ? totalText : "Colleges"}</h2>
-          {ready && !student && sort === "fit" && !mapped && total !== 0 && <p className="mt-1 max-w-[60ch] text-sm text-ink-soft">Best overall value first: price, graduation, and pay, counted together.</p>}
+          {!student && sort === "fit" && !mapped && total !== 0 && <p className="mt-1 max-w-[60ch] text-sm text-ink-soft">Best overall value first: price, graduation, and pay, counted together.</p>}
           {data && data.excluded_for_missing_data > 0 && <LeftOut missing={data.excluded_for_missing_data} chips={chips} />}
         </div>
         <div className="flex items-end gap-3 max-sm:w-full">
@@ -362,17 +364,18 @@ const Answer = ({ href, children }: { href: string; children: ReactNode }) => (
 );
 
 /** One quiet way in for someone who has not answered anything. Stays away once dismissed. */
-function QuestionsPrompt() {
-  const [dismissed, setDismissed] = useState(() => {
+function QuestionsPrompt({ className }: { className?: string }) {
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
     try {
-      return localStorage.getItem(PROMPT_KEY) !== null;
+      setDismissed(localStorage.getItem(PROMPT_KEY) !== null);
     } catch {
-      return false;
+      // Storage is blocked, so nothing was remembered.
     }
-  });
+  }, []);
   if (dismissed) return null;
   return (
-    <aside aria-label="Rank these for you" className="mt-5 flex items-start gap-3 border-y border-rule py-3 sm:items-center">
+    <aside aria-label="Rank these for you" className={cn("mt-5 flex items-start gap-3 border-y border-rule py-3 sm:items-center", className)}>
       <p className="min-w-0 flex-1 text-sm">
         <strong className="font-semibold">Prices here are averages, and yours could be very different.</strong>{" "}
         <span className="text-ink-soft">Answer a few questions to see your own, and every college ranked for you.</span>

@@ -42,9 +42,10 @@ const workspace = {
   compare: [110662, 170976, 122409],
 };
 
-async function shoot(page: Page, url: string, name: string) {
+async function shoot(page: Page, url: string, name: string, from?: RegExp) {
   await page.goto(url);
   await page.waitForLoadState("networkidle");
+  if (from) await page.getByRole("region", { name: from }).evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top - 90));
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.resolve(__dirname, "../../../docs/media", `${name}.png`) });
 }
@@ -52,12 +53,12 @@ async function shoot(page: Page, url: string, name: string) {
 test("capture README media", async ({ page }) => {
   // Deadlines and "days left" should not depend on the day this is run.
   await page.clock.setFixedTime(new Date("2026-12-20T17:00:00Z"));
-  await shoot(page, "/", "landing");
+  await page.goto("/");
   await page.evaluate((ws) => localStorage.setItem("college-explorer", JSON.stringify(ws)), workspace);
 
   await shoot(page, "/explore", "explore");
   await shoot(page, "/schools/110680", "school");
   await shoot(page, "/list", "list");
   await shoot(page, "/compare", "compare");
-  await shoot(page, "/offers", "offers");
+  await shoot(page, "/offers", "offers", /cheapest over four years/);
 });

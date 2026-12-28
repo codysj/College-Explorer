@@ -16,7 +16,7 @@ import { track } from "@/lib/api";
 import {
   CONTROL_LABEL, count, INCOME_LABEL, money, REGIONS, SETTING_LABEL, SIZE_LABEL, STATE_NAME, STRATEGY_LABEL, WANT_LABEL,
 } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, replaceAddress } from "@/lib/utils";
 import { getWorkspace, setStudent, updateWorkspace, useHydrated, useWorkspaceValue } from "@/lib/workspace";
 import type { Income, Major, Meta, SearchFilters, SearchResponse, StudentProfile } from "@/types/api";
 
@@ -49,7 +49,7 @@ export function Quiz({ meta }: { meta: Meta | null }) {
   const starting = hydrated && !isStep(step) && student === null;
   useEffect(() => {
     // The first question gets its own address, so Back returns to it and not to the overview.
-    if (starting) window.history.replaceState(null, "", "/start?step=major");
+    if (starting) return replaceAddress("/start?step=major");
   }, [starting]);
 
   if (!hydrated || starting) {

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Public_Sans } from "next/font/google";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { SyncAgent } from "@/components/list/sync-agent";
 import { LoopMark } from "@/components/logo";
@@ -32,14 +32,15 @@ export const viewport: Viewport = {
 };
 
 // Runs before the first paint, so a dark-mode visitor never sees a white flash. A saved choice wins;
-// otherwise the page follows the system, including when it changes while the page is open.
-const THEME_SCRIPT = `(function(){var m=matchMedia("(prefers-color-scheme: dark)");function s(){var t;try{t=localStorage.getItem("theme")}catch(e){}document.documentElement.dataset.theme=t==="dark"||t==="light"?t:m.matches?"dark":"light"}s();m.addEventListener("change",s)})()`;
+// otherwise the page follows the system, including when it changes while the page is open. It also marks
+// a returning student, so prompts meant for first visits do not flash.
+const FIRST_PAINT_SCRIPT = `(function(){var m=matchMedia("(prefers-color-scheme: dark)");function s(){var t;try{t=localStorage.getItem("theme")}catch(e){}document.documentElement.dataset.theme=t==="dark"||t==="light"?t:m.matches?"dark":"light"}s();m.addEventListener("change",s);try{var w=JSON.parse(localStorage.getItem("college-explorer"));if(w&&w.student||localStorage.getItem("college-explorer:prompt-dismissed"))document.documentElement.dataset.returning=""}catch(e){}})()`;
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`} suppressHydrationWarning>
       <body className="flex min-h-dvh flex-col">
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: FIRST_PAINT_SCRIPT }} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-pen focus:px-4 focus:py-3 focus:font-semibold focus:text-on-pen">
           Skip to the main content
         </a>
@@ -56,8 +57,14 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
             <ThemeToggle className="-mr-3" />
           </div>
         </header>
-        {/* Pages render inside this and must not add a <main> of their own. */}
-        <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
+        {/* Pages render inside this and must not add a <main> of their own. It fills the screen, so the
+            footer is never on it to be pushed away while a page loads. */}
+        <main id="main" tabIndex={-1} className="min-h-[calc(100dvh-3.5rem)] flex-1 outline-none">
+          {/* The key matters: without it React drops the fragment. When a page's code arrives late, React
+              retries whatever holds the page, and retrying a plain element while it takes over the server's
+              HTML makes it lose its place and rebuild the whole document. */}
+          <Fragment key="page">{children}</Fragment>
+        </main>
         <SiteFooter />
         <TabBar />
         <Toaster />

@@ -24,7 +24,8 @@ test("no cookies, nobody else's servers, and no answers in an address", async ({
     await page.goto(path, { waitUntil: "networkidle" });
   }
   expect(await context.cookies()).toEqual([]);
-  expect([...new Set(urls.filter((url) => url.startsWith("http")).map((url) => new URL(url).hostname))]).toEqual(["127.0.0.1"]);
+  const elsewhere = urls.filter((url) => url.startsWith("http") && !["127.0.0.1", "localhost"].includes(new URL(url).hostname));
+  expect(elsewhere).toEqual([]);
   // Next's own ids are random and can contain any three digits.
   const ours = urls.filter((url) => !url.includes("/_next/")).map((url) => url.replace(/_rsc=[^&]*/, ""));
   expect(ours.filter((url) => /48-75k|21987|\b787\b/.test(url))).toEqual([]);

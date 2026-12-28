@@ -144,3 +144,16 @@ for (const [width, height] of [[640, 360], [375, 553]]) {
     }
   });
 }
+
+test("the questions start even when the browser has to build the page itself", async ({ page }) => {
+  // What an extension that edits the page does: React finds HTML it did not write and starts over.
+  await page.route("**/start", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/(<main[^>]*>)/, "$1<aside>Added by an extension</aside>") });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/start");
+  await title(page, "What might you study?");
+  expect(errors.join(), "the page was not rebuilt, so this proved nothing").toMatch(/418|[Hh]ydration/);
+});

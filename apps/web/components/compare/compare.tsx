@@ -18,7 +18,7 @@ import { Term } from "@/components/ui/term";
 import { toast } from "@/components/ui/toast";
 import { track } from "@/lib/api";
 import { CATEGORY_LABEL, count, miles, money, percent, residentsOnly, schoolHref, SETTING_LABEL, CONTROL_LABEL, UNKNOWN } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, replaceAddress } from "@/lib/utils";
 import {
   getWorkspace, MAX_COMPARE, setCompare, setStudent, toggleCompare, updateWorkspace, useHydrated, useWorkspace,
 } from "@/lib/workspace";
@@ -61,7 +61,7 @@ function useCompareIds(hydrated: boolean, compare: number[]) {
     const next = getWorkspace().compare.join(",");
     written.current = next;
     // A fresh object: Next adds its own keys to it and picks up the new URL.
-    if ((param ?? "") !== next || !seen) window.history.replaceState({ compareSeen: true }, "", next ? `/compare?schools=${next}` : "/compare");
+    if ((param ?? "") !== next || !seen) return replaceAddress(next ? `/compare?schools=${next}` : "/compare", { compareSeen: true });
   }, [hydrated, param, saved]);
 }
 

@@ -48,6 +48,8 @@ export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) 
         type="button"
         popoverTarget={id}
         aria-expanded={open}
+        // ponytail: Safari 16 has no popovers, and an iPhone 8 or X can go no further. A plain dialog still explains the word.
+        onClick={() => { if (!("popover" in HTMLElement.prototype)) alert(`${term}\n\n${text}`); }}
         className="cursor-help rounded-sm text-left underline decoration-ink-soft decoration-dotted decoration-from-font underline-offset-4 [font:inherit] [letter-spacing:inherit] hover:decoration-pen hover:decoration-solid"
       >
         {children ?? term}

@@ -29,6 +29,7 @@ History, including the original spec: docs/archive/
 - Refresh data: `python apps/api/scripts/fetch_scorecard.py --check` to review, without `--check` to write (needs `SCORECARD_API_KEY`)
 - Search evaluation: `python apps/api/scripts/evaluate_retrieval.py`
 - Load test: `python apps/api/scripts/load_test.py`
+- Page speed: `cd apps/web && node scripts/page-speed.mjs` against a production build
 - Deploy: docs/deployment.md
 
 Uses npm (package-lock.json) and a plain venv + requirements.txt. There is no pnpm

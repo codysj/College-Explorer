@@ -1,8 +1,8 @@
 # College Explorer
 
 Find a college you can get into and afford. Answer a few questions and see all 1,573 public and
-nonprofit four-year colleges in the US ranked for you, with the price your family would actually
-pay, an honest read on your odds, and what graduates in your major earn.
+nonprofit four-year colleges in the US ranked for you, with what families like yours paid, an honest
+read on your odds, and what graduates in your major earn.
 
 Free. No ads, no account, and nothing you type is stored on a server unless you turn on sync.
 
@@ -46,7 +46,13 @@ among real colleges instead of a hand-picked cutoff, a missing value never lower
 constant is in [docs/scoring-methodology.md](docs/scoring-methodology.md). Changing the order for
 any of nine sample students fails a test until someone updates it on purpose.
 
-**A cache was the wrong fix.** PERFORMANCE_PLACEHOLDER
+**A cache was the wrong fix.** The first version ranked colleges from Postgres and cached answers in
+Redis. But two students almost never ask the same question, so a cache would rarely have the answer. The
+1,573 colleges change once a year and fit in 115 MB, so the API now reads them once at startup and
+computes every request from memory. On one laptop with a different student each time, ranking every
+college went from 194 ms to 22 ms at the median and from 7 to 44 requests a second, with one fewer
+service to run. When the same request repeats, the old cache is still faster;
+[docs/performance.md](docs/performance.md) shows both.
 
 **Sync without accounts.** Most users are minors, so there is no email or password to leak. A list
 is stored under the hash of a random 128-bit code. Two devices editing at once are resolved by a
@@ -67,6 +73,16 @@ API's schema and CI fails if they drift. Browser tests run against the real API,
 scored 0.54 against 0.38 for Postgres full-text search, but the interval on that difference
 includes zero. It ships because its reading is visible and correctable, not because it won.
 [Method and results](data/evaluation/README.md).
+
+**A flaky test was a real bug.** About one slow first visit in 70 left the questions stuck on "Loading"
+for good. It traced to how React retries a page whose code arrives late: it lost its place in the
+server's HTML and rebuilt the document. With scripts delayed at random, failures went from 21 in 1,443
+loads to none in 1,839. [The diagnosis](docs/decisions.md#d15-the-page-sits-in-a-keyed-fragment-and-address-changes-wait-a-tick)
+is written up.
+
+**Fast on a cheap phone.** On a simulated slow connection and processor, the main content of the four
+pages measured appears within 2.5 seconds, and nothing jumps as they load. CI also runs automated
+WCAG 2.2 AA checks on 15 pages and views, in light and dark.
 
 ```mermaid
 flowchart LR
