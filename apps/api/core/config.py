@@ -14,7 +14,7 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL",
     )
     rate_limit_enabled: bool = Field(default=True, validation_alias="RATE_LIMIT_ENABLED")
-    rate_limit_requests: int = Field(default=60, ge=1, validation_alias="RATE_LIMIT_REQUESTS")
+    rate_limit_requests: int = Field(default=300, ge=1, validation_alias="RATE_LIMIT_REQUESTS")
     rate_limit_window_seconds: int = Field(default=60, ge=1, validation_alias="RATE_LIMIT_WINDOW_SECONDS")
     # Required to serve /analytics/summary outside development; see core/rate_limit.py.
     analytics_api_token: str = Field(default="", validation_alias="ANALYTICS_API_TOKEN")

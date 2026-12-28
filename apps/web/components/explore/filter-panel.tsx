@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { MajorPicker } from "@/components/start/major-picker";
-import { ZipInput } from "@/components/start/zip-input";
+import { ZipPrompt } from "@/components/start/zip-input";
 import { Checkbox, ChipGroup, NumberInput, optionsFrom, RemovableChip, Select } from "@/components/ui/form";
 import { Term } from "@/components/ui/term";
 import { BAND_LABEL, CONTROL_LABEL, percent, REGIONS, SETTING_LABEL, SIZE_LABEL, STATE_NAME } from "@/lib/format";
@@ -101,7 +101,7 @@ const SECTIONS: Section[] = [
   {
     key: "major", label: "Major", on: (f) => given(f.major),
     fields: ({ filters, onChange, meta }) => (
-      <MajorPicker majors={meta?.majors ?? []} value={filters.major ?? null} none="Any major" onChange={(major) => onChange({ major })} />
+      <MajorPicker majors={meta?.majors ?? []} value={filters.major ?? null} none="Any major" listClassName="h-56" onChange={(major) => onChange({ major })} />
     ),
   },
   {
@@ -126,7 +126,7 @@ const SECTIONS: Section[] = [
           label="Distance from home" any="Any distance" options={MILES} value={filters.max_distance_miles}
           format={(miles) => `Within ${miles.toLocaleString("en-US")} miles`} onChange={(miles) => onChange({ max_distance_miles: miles })}
         />
-        {filters.max_distance_miles && !student?.home_zip3 && <ZipInput />}
+        <ZipPrompt needed={Boolean(filters.max_distance_miles) && !student?.home_zip3} />
         {filters.near ? (
           <NumberSelect
             label={`Distance from ${filters.near}`} any="Any distance" options={MILES.filter((miles) => miles <= 500)} value={filters.near_miles ?? 25}

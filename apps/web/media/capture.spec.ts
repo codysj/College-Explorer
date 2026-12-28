@@ -1,83 +1,63 @@
 /**
- * Captures the README screenshots from the real stack: no mocks, real API, real database.
+ * Captures the README screenshots from the real stack: real API, real database, no mocks.
+ * The student is made up; every college figure is real.
  *
- * Needs the API on :8000 (rate limiting off, or the run trips it) and a production web
- * build on :3000, then:
+ * Needs the API on :8000 and a production web build on :3000, then from apps/web:
  *   npx playwright test --config media/playwright.media.config.ts
- * Images land in docs/media/. Re-run after a UI or data change so the README stays truthful.
  */
-import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
-const out = (name: string) => path.resolve(__dirname, "../../../docs/media", `${name}.png`);
+import { test, type Page } from "@playwright/test";
 
-async function shoot(page: Page, name: string) {
-  // Let fonts and late fetches settle so the image matches what a student sees.
+const TASKS = ["essays", "recommendations", "transcript", "test_scores", "aid_forms", "fee"];
+
+const offer = (cost: number, grants: number, workStudy: number, federal: number, parent: number, years: number) => ({
+  cost_of_attendance: cost, grants, work_study: workStudy, federal_loans: federal, parent_loans: parent,
+  private_loans: 0, renewable_years: years,
+});
+const item = (
+  school_id: number, name: string, status: string, plan: string | null, deadline: string | null,
+  done: string[] = [], award: ReturnType<typeof offer> | null = null,
+) => ({
+  school_id, name, status, plan, deadline, notes: "", added_at: "2026-10-01T00:00:00Z", offer: award,
+  tasks: Object.fromEntries(TASKS.map((task) => [task, done.includes(task)])),
+});
+
+const workspace = {
+  v: 2,
+  student: {
+    major: "computer-science", home_state: "CA", home_zip3: "941", income: "48-75k", max_annual_cost: 25_000,
+    sat: 1380, act: null, regions: [], max_distance_miles: null, settings: ["city", "suburb"], sizes: [],
+    controls: [], wants: ["research"], strategy: "balanced",
+    weights: { cost: 4, academics: 3, outcomes: 3, admissions: 2, location: 1, campus: 1 },
+  },
+  list: [
+    item(110662, "University of California, Los Angeles", "submitted", "RD", "2026-11-30", ["essays", "transcript", "fee"]),
+    item(110680, "University of California, San Diego", "accepted", "RD", "2026-11-30", TASKS, offer(41_000, 28_500, 2_500, 5_500, 0, 4)),
+    item(170976, "University of Michigan, Ann Arbor", "accepted", "EA", "2026-11-01", TASKS, offer(76_000, 21_000, 2_500, 5_500, 12_000, 1)),
+    item(122409, "San Diego State University", "accepted", "RD", "2026-11-30", TASKS, offer(33_000, 14_000, 0, 5_500, 0, 4)),
+    item(166683, "Massachusetts Institute of Technology", "applying", "RD", "2027-01-05", ["essays"]),
+    item(243744, "Stanford University", "considering", "RD", "2027-01-05"),
+  ],
+  compare: [110662, 170976, 122409],
+};
+
+async function shoot(page: Page, url: string, name: string) {
+  await page.goto(url);
   await page.waitForLoadState("networkidle");
-  await page.screenshot({ path: out(name), fullPage: false });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.resolve(__dirname, "../../../docs/media", `${name}.png`) });
 }
 
 test("capture README media", async ({ page }) => {
-  test.setTimeout(240_000);
+  // Deadlines and "days left" should not depend on the day this is run.
+  await page.clock.setFixedTime(new Date("2026-12-20T17:00:00Z"));
+  await shoot(page, "/", "landing");
+  await page.evaluate((ws) => localStorage.setItem("college-explorer", JSON.stringify(ws)), workspace);
 
-  await page.goto("/");
-  await shoot(page, "landing");
-
-  // The same sample student as the landing card: Biology, from California, $25k a year.
-  await page.goto("/onboarding");
-  await page.getByLabel("Intended major").fill("Biology");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Max annual net price").fill("25000");
-  await page.getByRole("button", { name: "Continue" }).click();
-  // Every step needs an answer. These two have no public data behind them, so they are saved
-  // but leave the scores, and so the landing card's numbers, unchanged.
-  await page.getByRole("button", { name: "Graduate school" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Home state").fill("CA");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Greek life" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Admissions strategy").selectOption("balanced");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Save and search" }).click();
-
-  await expect(page.getByText("Ranked by your preferences")).toBeVisible();
-  await shoot(page, "search-ranked");
-
-  // Shortlist the top four and stage three for comparison.
-  for (let index = 0; index < 4; index += 1) {
-    await page.getByRole("button", { name: "Save", exact: true }).first().click();
-  }
-  for (let index = 0; index < 3; index += 1) {
-    await page.getByRole("button", { name: "Compare", exact: true }).first().click();
-  }
-
-  await page.getByLabel("Search").fill("engineering in Texas");
-  await expect(page.getByText('Best matches for "engineering in Texas"')).toBeVisible();
-  await shoot(page, "search-described");
-
-  await page.goto("/search?query=San+Diego&sort_ui=best_fit");
-  await page.getByRole("link", { name: "University of California-San Diego", exact: true }).first().click();
-  await expect(page.getByRole("heading", { name: "Similar Schools" })).toBeVisible();
-  await shoot(page, "school-profile");
-
-  await page.goto("/compare");
-  await expect(page.getByText("Sensitivity analysis")).toBeVisible();
-  await page.getByRole("button", { name: "Calculate" }).click();
-  await expect(page.getByText("Estimated four-year cost")).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await shoot(page, "compare");
-
-  await page.goto("/dashboard");
-  const statuses = page.getByLabel(/Update status for/);
-  await statuses.nth(0).selectOption("accepted");
-  await statuses.nth(1).selectOption("accepted");
-  await statuses.nth(2).selectOption("finalist");
-
-  await page.goto("/decision");
-  await page.getByRole("button", { name: "Generate summary" }).click();
-  await expect(page.getByText("Decision summary")).toBeVisible();
-  await page.getByRole("link", { name: "Open report" }).click();
-  await expect(page.getByRole("heading", { name: "College Decision Briefing" })).toBeVisible();
-  await shoot(page, "decision-report");
+  await shoot(page, "/explore", "explore");
+  await shoot(page, "/schools/110680", "school");
+  await shoot(page, "/list", "list");
+  await shoot(page, "/compare", "compare");
+  await shoot(page, "/offers", "offers");
 });

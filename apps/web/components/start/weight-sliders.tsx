@@ -19,13 +19,10 @@ export function WeightSliders({ hints, stepHref, className }: { hints?: boolean;
       {CATEGORIES.map(({ key, hint }) => {
         const missing = missingFor(key, student);
         return (
-          <ImportanceSlider
-            key={key}
-            label={CATEGORY_LABEL[key]}
-            hint={missing ? <Link href={stepHref(missing.step)} className="link">{missing.text}</Link> : hints ? hint : undefined}
-            value={weights[key]}
-            onChange={(value) => change(key, value)}
-          />
+          <div key={key}>
+            <ImportanceSlider label={CATEGORY_LABEL[key]} hint={hints ? hint : undefined} value={weights[key]} onChange={(value) => change(key, value)} />
+            {missing && <Link href={stepHref(missing.step)} className="link -mt-2 block w-fit py-1.5 text-xs">{missing.text}</Link>}
+          </div>
         );
       })}
     </div>

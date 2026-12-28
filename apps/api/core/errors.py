@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import (
     HTTP_422_UNPROCESSABLE_CONTENT,
@@ -52,10 +52,14 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception(
-        "unhandled_exception",
-        extra={"path": request.url.path, "request_id": getattr(request.state, "request_id", None)},
-    )
+    where = {"path": request.url.path, "request_id": getattr(request.state, "request_id", None)}
+    if isinstance(exc, DBAPIError):
+        # Postgres quotes the failing row in its message, and that row can be a student's list.
+        logger.error("database_error", extra={
+            **where, "error": type(exc.orig).__name__, "sqlstate": getattr(exc.orig, "sqlstate", None),
+        })
+    else:
+        logger.exception("unhandled_exception", extra=where)
     return _error_response(
         status_code=HTTP_500_INTERNAL_SERVER_ERROR,
         code="internal_server_error",

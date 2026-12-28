@@ -5,10 +5,12 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 
 from api.deps import get_db
 from core import rate_limit
+from core.config import get_settings
+from core.logging import JsonFormatter
 from main import MAX_BODY_BYTES, app
 
 HARVARD = 166027
@@ -113,8 +115,22 @@ def test_a_bug_returns_a_plain_500_with_a_request_id(client: TestClient, monkeyp
     assert "division" not in response.text and response.headers["x-request-id"]
 
 
+def test_a_failed_save_does_not_put_the_list_in_the_logs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(*args):
+        # Postgres quotes the failing row, so the driver's own message is as sensitive as the parameters.
+        raise DataError("INSERT ...", {"data": "zebra note"}, ValueError("Failing row contains (zebra note)"))
+
+    monkeypatch.setattr("services.workspaces.WorkspaceService.create", fail)
+    response = client.post("/workspace", json={"data": {"notes": "zebra note"}, "base_version": 0})
+    assert error_of(response) == (500, "internal_server_error")
+    written = "".join(JsonFormatter().format(record) for record in caplog.records)
+    assert "database_error" in written and "zebra" not in written + response.text
+
+
 def test_too_many_requests_say_when_to_return(client: TestClient, broken_database) -> None:
-    for _ in range(60):
+    for _ in range(get_settings().rate_limit_requests):
         client.post("/analytics/events", json={"event": "visit"})
     response = client.post("/analytics/events", json={"event": "visit"})
     assert error_of(response) == (429, "http_429") and int(response.headers["retry-after"]) > 0

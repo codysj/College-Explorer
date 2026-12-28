@@ -12,14 +12,15 @@ import type { Major } from "@/types/api";
  * work. A word that matches no name ("premed", "cs") is looked up in the API's synonyms.
  */
 export function MajorPicker({
-  majors, value, onChange, none, className,
+  majors, value, onChange, none, listClassName = "h-[min(20rem,42dvh)]",
 }: {
   majors: Major[];
   value: string | null;
   onChange: (slug: string | null) => void;
   /** What picking nothing is called here. */
   none: string;
-  className?: string;
+  /** Height of the list, which scrolls. */
+  listClassName?: string;
 }) {
   const name = useId();
   const [text, setText] = useState("");
@@ -72,7 +73,7 @@ export function MajorPicker({
   };
 
   return (
-    <div className={cn("overflow-hidden rounded border border-line", className)}>
+    <div className="overflow-hidden rounded border border-line">
       <div className="relative border-b border-line">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-[14px] size-4 text-ink-soft" />
         <input
@@ -95,7 +96,7 @@ export function MajorPicker({
           className="h-11 w-full bg-paper pl-9 pr-3 text-base placeholder:text-ink-soft focus-visible:-outline-offset-2"
         />
       </div>
-      <fieldset className="h-[min(20rem,42dvh)] min-w-0 overflow-y-auto overscroll-contain">
+      <fieldset className={cn("min-w-0 overflow-y-auto overscroll-contain", listClassName)}>
         <legend className="sr-only">Major</legend>
         {!query && pinnedMajor && row(pinnedMajor.slug, pinnedMajor.label)}
         {!query && row(null, none)}

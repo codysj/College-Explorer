@@ -1,6 +1,6 @@
 /*
  * Federal program titles are written for administrators. These are the common ones a student would
- * not recognize at a glance, by four-digit code. Every other title is shown as published.
+ * not recognize at a glance, by four-digit code. Every other title is shown nearly as published.
  */
 const PLAIN: Record<string, string> = {
   "0101": "Agricultural Business", "0301": "Environmental Science", "0502": "Ethnic and Gender Studies",
@@ -29,4 +29,4 @@ const PLAIN: Record<string, string> = {
   "5213": "Business Analytics and Management Science",
 };
 
-export const programName = ({ cip4, title }: { cip4: string; title: string }) => PLAIN[cip4] ?? title.replace(/, General$/, "").replace(/^(.+), Other$/, "Other $1");
+export const programName = ({ cip4, title }: { cip4: string; title: string }) => PLAIN[cip4] ?? title.replace(/, General$/, "").replace(/^(.+), Other$/, "Other $1").replaceAll("/", " / ");

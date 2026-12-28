@@ -57,7 +57,7 @@ export function Programs({ programs, majors }: { programs: SchoolProfile["progra
       {major && !major.offered && (
         <p className="mb-6 rounded-lg bg-pen-tint p-4">
           We found no bachelor’s degree in {major.label} here.{" "}
-          <Link className="link" href={`/explore?q=${encodeURIComponent(major.label)}`}>Colleges that offer it</Link>
+          <Link className="link" href={`/explore?major=${major.slug}`}>Colleges that offer it</Link>
         </p>
       )}
       {rows.length > FIRST && (
@@ -96,7 +96,7 @@ export function Programs({ programs, majors }: { programs: SchoolProfile["progra
           <ul className="mt-3 gap-x-8 border-t border-rule sm:columns-2">
             {shownUnpaid.map((row) => (
               <li key={row.key} className="flex items-baseline justify-between gap-4 border-b border-rule py-2 text-sm">
-                {row.name}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
                 {row.debt !== null && <span className="shrink-0 text-xs text-ink-soft">debt {money(row.debt)}</span>}
               </li>
             ))}
@@ -117,7 +117,7 @@ function ProgramRow({ row, scale, mine }: { row: Omit<Row, "search">; scale: num
   const bar = <TickBar value={earnings} national={national} max={scale} mine={mine} />;
   return (
     <tr className={cn("border-t border-rule", mine && "border-b-2 border-b-pen")}>
-      <th scope="row" className="py-3 pr-4 align-top font-semibold sm:py-2.5 sm:align-middle">
+      <th scope="row" className="py-3 pr-4 [overflow-wrap:anywhere] align-top font-semibold sm:py-2.5 sm:align-middle">
         {mine && <span className="block text-xs text-pen">Your major</span>}
         {name}
         {/* On a phone the other columns sit under the name. */}

@@ -13,5 +13,6 @@ settings = get_settings()
 # (Neon) awake. Open a connection per request instead. Lambda sets AWS_LAMBDA_FUNCTION_NAME.
 _pool_args = {"poolclass": NullPool} if os.getenv("AWS_LAMBDA_FUNCTION_NAME") else {"pool_pre_ping": True}
 
-engine = create_engine(settings.database_url, **_pool_args)
+# hide_parameters: a failed save must not put a student's list in an error message.
+engine = create_engine(settings.database_url, hide_parameters=True, **_pool_args)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)

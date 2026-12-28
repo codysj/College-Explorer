@@ -34,6 +34,13 @@ export function mergeAnswers(student: StudentProfile | null, patch: Partial<Stud
 export const answer = (patch: Partial<StudentProfile>) =>
   updateWorkspace((ws) => setStudent(ws, mergeAnswers(ws.student, patch)));
 
+/** The categories that share the highest weight. */
+function heaviest(weights: Partial<Weights>) {
+  const all = CATEGORIES.map(({ key }) => ({ key, weight: weights[key] ?? DEFAULT_WEIGHTS[key] }));
+  const top = Math.max(...all.map(({ weight }) => weight));
+  return all.every(({ weight }) => weight === top) ? ["everything equally"] : all.filter(({ weight }) => weight === top).map(({ key }) => CATEGORY_LABEL[key]);
+}
+
 /** What a group holds, in words. An empty list means it was skipped. */
 export function answersFor(step: StepKey, student: StudentProfile | null, majorLabel: (slug: string) => string): string[] {
   if (!student) return [];
@@ -48,8 +55,7 @@ export function answersFor(step: StepKey, student: StudentProfile | null, majorL
       ...(student.controls ?? []).map((key) => CONTROL_LABEL[key]), ...(student.wants ?? []).map((key) => WANT_LABEL[key]),
     ],
     priorities: weights
-      ? [...CATEGORIES.filter(({ key }) => (weights[key] ?? DEFAULT_WEIGHTS[key]) >= 3).map(({ key }) => `${CATEGORY_LABEL[key]} matters a lot`),
-         STRATEGY_LABEL[student.strategy ?? "balanced"]]
+      ? [`Most of all: ${heaviest(weights).join(", ").toLowerCase()}`, STRATEGY_LABEL[student.strategy ?? "balanced"]]
       : [],
   };
   return all[step].filter((value) => typeof value === "string");
@@ -59,11 +65,11 @@ export function answersFor(step: StepKey, student: StudentProfile | null, majorL
 export function missingFor(category: Category, student: StudentProfile | null): { text: string; step: StepKey } | null {
   const s = student ?? {};
   if (category === "location" && !s.home_state && !s.regions?.length && !(s.max_distance_miles && s.home_zip3)) {
-    return { text: "Add your state to use this", step: "home" };
+    return { text: "Add your state", step: "home" };
   }
   const wishes = (s.wants ?? []).some((want) => ["housing", "division_1", "research"].includes(want));
   if (category === "campus" && !s.sizes?.length && !s.settings?.length && !s.controls?.length && !wishes) {
-    return { text: "Say what you like to use this", step: "campus" };
+    return { text: "Say what you’d like", step: "campus" };
   }
   return null;
 }

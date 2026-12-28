@@ -108,7 +108,11 @@ export function chipsFor(filters: Filters, majorLabel: (slug: string) => string)
   };
 
   if (filters.name) add("name", `Named “${filters.name}”`, { name: "" });
-  if (filters.school_ids) add("school_ids", `${filters.school_ids.length} chosen colleges`, { school_ids: null });
+  if (filters.school_ids) {
+    // The only phrase that names a fixed set is "Ivy League", and 166027 is Harvard.
+    const ivy = filters.school_ids.length === 8 && filters.school_ids.includes(166027);
+    add("school_ids", ivy ? "Ivy League" : `${filters.school_ids.length} chosen colleges`, { school_ids: null });
+  }
   if (filters.major) add("major", majorLabel(filters.major), { major: null }, { needs: "its programs" });
   // "In the South" is 17 states. One chip, not a wall of them.
   if ((filters.states?.length ?? 0) > 4) add("states", `${filters.states!.length} states`, { states: [] });

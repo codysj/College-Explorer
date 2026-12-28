@@ -35,7 +35,7 @@ function priceList({ costs, control, state }: Props, homeState: string | null) {
 type Props = { costs: Costs; control: SchoolProfile["control"]; state: string; national: SchoolProfile["national"]; grantYear: string };
 
 export function Price(props: Props) {
-  const { costs, control, state, national, grantYear } = props;
+  const { costs, control, state } = props;
   const { student, tryOut } = usePersonal();
   const homeState = student?.home_state ?? null;
   const income = student?.income ?? null;

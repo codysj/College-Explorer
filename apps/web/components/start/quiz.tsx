@@ -31,6 +31,8 @@ import { ZipInput } from "./zip-input";
  * &back=explore…  opened from there to change one thing, so finishing goes back there
  */
 
+const COUNTED_KEY = "college-explorer:quiz-counted";
+
 const isStep = (value: string | null): value is StepKey => STEPS.some(({ key }) => key === value);
 
 /** Only places in this app that link here, so a crafted link cannot send anyone elsewhere. */
@@ -61,6 +63,17 @@ export function Quiz({ meta }: { meta: Meta | null }) {
   return <Step step={step} back={params.get("back")} student={student} meta={meta} majorLabel={majorLabel} />;
 }
 
+/** Counts a finished set of questions once per browser, however often they are gone through again. */
+function countOnce() {
+  try {
+    if (localStorage.getItem(COUNTED_KEY)) return;
+    localStorage.setItem(COUNTED_KEY, "1");
+  } catch {
+    // Storage is blocked: count it, since there is no way to know.
+  }
+  track("quiz_completed");
+}
+
 /* ---------- One group of questions ---------- */
 
 function Step({ step, back, student, meta, majorLabel }: {
@@ -85,14 +98,17 @@ function Step({ step, back, student, meta, majorLabel }: {
   }, [step]);
 
   function next() {
-    const wrong = form.current?.querySelector<HTMLElement>("[aria-invalid=true]");
-    if (wrong) return wrong.focus();
+    const wrong = form.current?.querySelector<HTMLElement>("[data-invalid=true]");
+    if (wrong) {
+      // Enter submits without leaving the box, and leaving it is what shows the message.
+      wrong.blur();
+      return wrong.focus();
+    }
     if (returnTo) return router.push(returnTo);
     if (!last) return window.history.pushState(null, "", hrefFor(STEPS[index + 1].key));
     // Saving the sliders, even untouched, is what marks the questions as finished.
-    const finishedBefore = Boolean(getWorkspace().student?.weights);
     answer({ weights: { ...DEFAULT_WEIGHTS, ...getWorkspace().student?.weights } });
-    if (!finishedBefore) track("quiz_completed");
+    countOnce();
     router.push("/explore");
   }
 
@@ -116,19 +132,19 @@ function Step({ step, back, student, meta, majorLabel }: {
         </div>
 
         <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-8 border-t border-rule bg-paper px-4 py-3 sm:-mx-6 sm:px-6 md:static md:mx-0 md:px-0 md:py-5">
-          <p role="status" className="mb-2.5 min-h-5 text-sm text-ink-soft lg:hidden">{live}</p>
+          <p role="status" className="mb-2.5 min-h-5 text-sm md:mb-4">{live}</p>
           <div className="flex gap-3">
             {index > 0 && !returnTo && (
               <Button onClick={() => window.history.pushState(null, "", hrefFor(STEPS[index - 1].key))}><ArrowLeft aria-hidden className="size-4" />Back</Button>
             )}
-            <Button type="submit" variant="primary" className="flex-1 md:min-w-44 md:flex-none">
+            <Button type="submit" variant={returnTo || last || answered ? "primary" : "secondary"} className="flex-1 md:min-w-44 md:flex-none">
               {returnTo ? "Done" : last ? "See my colleges" : answered ? "Next" : "Skip for now"}
             </Button>
           </div>
         </div>
       </form>
       <aside aria-label="Your matches so far" className="mt-10 lg:sticky lg:top-24 lg:mt-0 lg:border-l lg:border-rule lg:pl-10">
-        <TopThree student={student} live={live} />
+        <TopThree student={student} />
       </aside>
     </div>
   );
@@ -180,8 +196,7 @@ function HomeStep({ student }: StepProps) {
   return (
     <>
       <div className="grid items-start gap-5 sm:grid-cols-2">
-        {/* Remounts when the state question clears the ZIP, so the box shows it. */}
-        <ZipInput key={student?.home_zip3 ? "given" : "blank"} />
+        <ZipInput />
         <Select
           label="Home state" hint="Public colleges charge residents less."
           value={student?.home_state ?? ""}
@@ -286,6 +301,7 @@ function ScoreInput({ test, low, high, saved, onScore }: { test: string; low: nu
     <NumberInput
       label={`${test} score`}
       hint={`${low} to ${high}`}
+      data-invalid={!valid}
       error={!valid && (left || typed > high) ? `${test} scores run from ${low} to ${high}.` : undefined}
       value={typed}
       onValue={(value) => {
@@ -350,12 +366,11 @@ function useLiveCount(step: StepKey, student: StudentProfile | null, majorLabel:
   return text;
 }
 
-function TopThree({ student, live }: { student: StudentProfile | null; live: string }) {
+function TopThree({ student }: { student: StudentProfile | null }) {
   const { data, error } = useSearch(student && { student, sort: "fit", page_size: 3 });
   return (
     <>
       <h2 className="text-lg md:text-lg">Your best fits so far</h2>
-      <p role="status" className="mt-1 min-h-5 text-sm text-ink-soft max-lg:hidden">{live}</p>
       {!student || error || !data
         ? <p className="mt-3 max-w-prose text-sm text-ink-soft">{error ? "We can’t rank colleges right now. Your answers are still being saved." : "Answer anything and three colleges appear here. They change as you go."}</p>
         : <TopRows schools={data.results} />}
@@ -400,7 +415,7 @@ function Overview({ student, majorLabel }: { student: StudentProfile | null; maj
       <p className="mt-2 text-ink-soft">Everything here shapes your prices, your chances, and your ranking. Blank ones are left out, not guessed.</p>
       <dl className="mt-6 border-t border-ink">
         {groups.map(({ key, name, answers }) => (
-          <Group key={key} name={name} href={`/start?step=${key}&back=answers`} given={answers.length > 0}>{answers.length ? answers.join(", ") : "Not answered"}</Group>
+          <Group key={key} name={name} href={`/start?step=${key}&back=answers`} given={answers.length > 0}>{answers.length ? answers.join(" · ") : "Not answered"}</Group>
         ))}
       </dl>
       <div className="mt-6 flex flex-wrap gap-3">

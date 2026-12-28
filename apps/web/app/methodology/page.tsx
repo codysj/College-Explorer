@@ -59,7 +59,7 @@ export default async function MethodologyPage() {
         <h1>How it works</h1>
         <p className="mt-4 max-w-[42rem] text-lg text-ink-soft">
           Every number here comes from the US Department of Education, and every score is arithmetic on those numbers. The same
-          answers always give the same result. Colleges can’t pay to rank higher, and nothing is written by a chatbot.
+          answers always give the same result. Colleges can’t pay to rank higher, and no AI is involved.
         </p>
       </div>
       <SectionNav sections={sections} />
@@ -91,16 +91,16 @@ export default async function MethodologyPage() {
       </Section>
 
       <Section id="bands" title="How we decide reach, target, or likely" body={<p>Two steps: how many applicants the college admits, then how your SAT or ACT compares with its students’.</p>}>
-        <Table caption="First, the admit rate" head={["It admits", "You start at"]}>
-          <Row cells={["60% or more, or nearly everyone", <BandBadge key="b" band="likely" />]} />
-          <Row cells={["25% to 60%", <BandBadge key="b" band="target" />]} />
-          <Row cells={["Under 25%", <BandBadge key="b" band="reach" />]} />
+        <Table caption="First, the admit rate" head={["It admits", "You start at"]} numeric>
+          <Row numeric cells={["60% or more, or nearly everyone", <BandBadge key="b" band="likely" />]} />
+          <Row numeric cells={["25% to 60%", <BandBadge key="b" band="target" />]} />
+          <Row numeric cells={["Under 25%", <BandBadge key="b" band="reach" />]} />
         </Table>
-        <Table className="mt-10" caption="Then, your score against the middle half of its students" head={["Your score", "What changes"]}>
-          <Row cells={["Above the range", "One step easier"]} />
-          <Row cells={["Inside the range", "No change"]} />
-          <Row cells={["Below the range", "One step harder"]} />
-          <Row cells={["Below it by more than 100 SAT or 3 ACT points", "Two steps harder"]} />
+        <Table className="mt-10" caption="Then, your score against the middle half of its students" head={["Your score", "What changes"]} numeric>
+          <Row numeric cells={["Above the range", "One step easier"]} />
+          <Row numeric cells={["Inside the range", "No change"]} />
+          <Row numeric cells={["Below the range", "One step harder"]} />
+          <Row numeric cells={["Below it by more than 100 SAT or 3 ACT points", "Two steps harder"]} />
         </Table>
         <ul className="mt-6 list-disc space-y-2 pl-5">
           <li>A college that admits under 15% is a reach for everyone, whatever their scores.</li>
@@ -129,22 +129,23 @@ export default async function MethodologyPage() {
           <Row cells={[CATEGORY_LABEL.campus, "Setting, size, public or private, housing, sports, and research. Only what you asked for."]} />
         </Table>
         <p className="mt-6">
-          Most of these compare a college with every other one here: 80 means it does better than 80% of them. A category you gave no
-          answers for is left out. When a college hasn’t published something, that part counts as 50, the middle, so a gap neither
-          helps it much nor sinks it. The page tells you when that has happened.
+          Numbers such as graduation, pay, and price become a standing among all the colleges here: 80 means it does better than 80%
+          of them. Location and campus are left out if you gave no answers for them. When a college hasn’t published something, that
+          part counts as 50, the middle, so a gap can cost it a lead but never puts it behind. The “Why” button next to a score says
+          when that has happened.
         </p>
-        <Table className="mt-10" caption="Some things no strength elsewhere makes up for, so they cut the whole score" head={["If the college", "Score is cut by"]}>
-          <Row cells={["Doesn’t offer your major", "50%"]} />
-          <Row cells={["Costs more than one and a half times your budget", "25%"]} />
-          <Row cells={["Is outside the regions you chose, or far past your distance limit", "25%"]} />
-          <Row cells={["Is a reach, and your scores are below its range", "25%"]} />
-          <Row cells={["Mostly serves students who live at home, and you would live too far away", "25%"]} />
-          <Row cells={["Teaches fewer than 8 of our majors, and you’re undecided", "25%"]} />
-          <Row cells={["Admits under 15% of applicants", "15%"]} />
-          <Row cells={["Graduates under 40% of its students within six years", "15%"]} />
-          <Row cells={["Is in the opposite setting to the one you asked for", "15%"]} />
-          <Row cells={["Publishes only the price for members of its church (Latter-day Saints colleges)", "15%"]} />
-          <Row cells={["Is over 500 miles from home, and you set no region or distance", "10%"]} />
+        <Table className="mt-10" caption="Some things no strength elsewhere makes up for, so they cut the whole score" head={["If the college", "Score is cut by"]} numeric>
+          <Row numeric cells={["Doesn’t offer your major", "50%"]} />
+          <Row numeric cells={["Costs more than one and a half times your budget", "25%"]} />
+          <Row numeric cells={["Is outside the regions you chose, or more than one and a half times your distance limit away", "25%"]} />
+          <Row numeric cells={["Is a reach, and your scores are below its range", "25%"]} />
+          <Row numeric cells={["Mostly serves students who live at home, and you would live too far away", "25%"]} />
+          <Row numeric cells={["Teaches fewer than 8 of our majors, and you’re undecided", "25%"]} />
+          <Row numeric cells={["Admits under 15% of applicants", "15%"]} />
+          <Row numeric cells={["Graduates under 40% of its students within six years", "15%"]} />
+          <Row numeric cells={["Is in the opposite setting to the one you asked for", "15%"]} />
+          <Row numeric cells={["Publishes only the price for members of its church (Latter-day Saints colleges)", "15%"]} />
+          <Row numeric cells={["Is over 500 miles from home, and you set no region or distance", "10%"]} />
         </Table>
         <p className="mt-6">
           The two cuts about admission don’t apply if you asked for an ambitious list. The ones about price, distance, and setting don’t
@@ -259,7 +260,7 @@ function Table({ caption, head, numeric, className, children }: { caption: strin
 function Row({ cells: [first, ...rest], numeric, strong }: { cells: ReactNode[]; numeric?: boolean; strong?: boolean }) {
   return (
     <tr className={strong ? "border-t border-ink font-semibold" : "border-t border-rule"}>
-      <th scope="row" className={`py-3 pr-4 align-top ${numeric ? "font-semibold" : "w-[45%] font-medium"}`}>{first}</th>
+      <th scope="row" className={`py-3 pr-4 align-top ${numeric ? "font-medium" : "w-[7rem] font-medium sm:w-[13rem]"}`}>{first}</th>
       {rest.map((cell, index) => <td key={index} className={`py-3 align-top ${numeric ? "pl-3 text-right" : "text-ink-soft"}`}>{cell}</td>)}
     </tr>
   );

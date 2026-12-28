@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 /** Jump links. They stay under the header from 768px up and show which question is on screen. */
 export function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
   const [current, setCurrent] = useState<string | null>(null);
-  const strip = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const visible = new Set<string>();
@@ -24,7 +23,7 @@ export function SectionNav({ sections }: { sections: { id: string; label: string
   }, [sections]);
 
   return (
-    <nav ref={strip} aria-label="On this page" className="border-t border-rule bg-paper md:sticky md:top-16 md:z-20 print:hidden">
+    <nav aria-label="On this page" className="border-t border-rule bg-paper md:sticky md:top-16 md:z-20 print:hidden">
       <div className="wrap overflow-x-auto [scrollbar-width:none]">
         <ul className="-mx-3 flex">
           {sections.map(({ id, label }) => (

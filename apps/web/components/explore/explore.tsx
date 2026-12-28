@@ -7,13 +7,13 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { SchoolSearch } from "@/components/school-search";
-import { answersFor, answer, DEFAULT_WEIGHTS, STEPS, type StepKey } from "@/components/start/student";
+import { answer, answersFor, CATEGORIES, DEFAULT_WEIGHTS, STEPS, type StepKey } from "@/components/start/student";
 import { WeightSliders } from "@/components/start/weight-sliders";
-import { ZipInput } from "@/components/start/zip-input";
+import { ZipPrompt } from "@/components/start/zip-input";
 import { Button, IconButton, LinkButton } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { RemovableChip, SegmentedControl, Select } from "@/components/ui/form";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { ApiError, interpretQuery, searchSchools, track } from "@/lib/api";
 import { count } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,14 @@ import { chipsFor, readUrl, SORT_LABEL, withFilters, writeUrl, type Chip, type E
 import { useSearch } from "./hooks";
 import { Results, ResultsSkeleton } from "./results";
 
-const CollegeMap = dynamic(() => import("./college-map"), { ssr: false, loading: () => <Skeleton className="aspect-[975/610] w-full" /> });
+const CollegeMap = dynamic(() => import("./college-map"), { ssr: false, loading: () => <MapSkeleton /> });
+
+const MapSkeleton = () => (
+  <Loading label="Loading the map…" className="grid gap-x-8 gap-y-5 border-t border-ink pt-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <Skeleton className="aspect-[975/610] w-full" />
+    <div className="space-y-4 lg:pl-8"><Skeleton className="h-8 w-full" /><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-1/2" /></div>
+  </Loading>
+);
 
 const PAGE_SIZE = 20;
 const NOT_USED = "Not used: ";
@@ -61,9 +68,12 @@ export function Explore({ meta }: { meta: Meta | null }) {
   const majorLabel = useCallback((slug: string) => meta?.majors.find((major) => major.slug === slug)?.label ?? slug.replaceAll("-", " "), [meta]);
   const chips = useMemo(() => chipsFor(filters, majorLabel), [filters, majorLabel]);
 
-  const wantedSort = url.sort ?? reading?.sort ?? (filters.name || !student ? "size" : "fit");
+  // Someone looking for a name wants the main campus first. Without answers, "fit" ranks for a student
+  // who skipped every question: price, graduation, and pay at their usual weights.
+  const usual: SortKey = filters.name ? "size" : "fit";
+  const wantedSort = url.sort ?? reading?.sort ?? usual;
   const needsZip = hydrated && !student?.home_zip3 && (Boolean(filters.max_distance_miles) || wantedSort === "distance");
-  const sort: SortKey = (wantedSort === "fit" && !student) || (wantedSort === "distance" && !student?.home_zip3) ? (student ? "fit" : "size") : wantedSort;
+  const sort: SortKey = wantedSort === "distance" && !student?.home_zip3 ? usual : wantedSort;
 
   // A major in the filters is the one being looked at, so prices, pay, and fit follow it.
   const viewer = useMemo<StudentProfile | null>(
@@ -73,7 +83,7 @@ export function Explore({ meta }: { meta: Meta | null }) {
   const request = useMemo<SearchRequest>(() => ({
     // Without a home ZIP every distance is unknown and nothing would match.
     filters: student?.home_zip3 ? filters : withFilters(filters, { max_distance_miles: null }),
-    student: viewer, sort,
+    student: viewer ?? {}, sort,
     ...(mapped ? { page: 1, page_size: 1, include_points: true } : { page: url.page, page_size: PAGE_SIZE }),
   }), [filters, student?.home_zip3, viewer, sort, mapped, url.page]);
   // Nothing is asked until the student's answers are read, or an unranked list would flash first.
@@ -110,12 +120,21 @@ export function Explore({ meta }: { meta: Meta | null }) {
   const [sheet, setSheet] = useState(false);
   const [weighing, setWeighing] = useState<boolean | null>(null);
   // Open to begin with where there is room for the sliders and the list together.
-  const showWeights = weighing ?? (hydrated && student !== null && window.matchMedia("(min-width: 768px)").matches);
+  const showWeights = weighing ?? (hydrated && student !== null && !mapped && window.matchMedia("(min-width: 768px)").matches);
   useEffect(() => {
     const close = () => setSheet(false);
     window.addEventListener("popstate", close);
     return () => window.removeEventListener("popstate", close);
   }, []);
+
+  const adjusted = CATEGORIES.some(({ key }) => (student?.weights?.[key] ?? DEFAULT_WEIGHTS[key]) !== DEFAULT_WEIGHTS[key]);
+
+  const sliders = useRef<HTMLElement>(null);
+  const openSliders = () => {
+    setWeighing(!showWeights);
+    // Next frame, once the panel is there to scroll to.
+    if (!showWeights) requestAnimationFrame(() => sliders.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
 
   const here = writeUrl(url).replace(/^\//, "");
   const stepHref = (step: StepKey) => `/start?step=${step}&back=${encodeURIComponent(here)}`;
@@ -126,15 +145,15 @@ export function Explore({ meta }: { meta: Meta | null }) {
 
   return (
     <>
-      <div className="grid items-center gap-x-10 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)]">
-        <h1 className="text-3xl md:text-3xl">Explore colleges</h1>
-        <SchoolSearch
-          size="lg" label="Search by name or describe what you want" placeholder="A college, or what you want" defaultValue={url.q}
-          onSearch={(q) => go({ q, filters: {}, sort: null })}
-        />
-      </div>
-      <div role="status" className="lg:pl-[calc(14.5rem+2.5rem)]">
-        {reading && url.q && <Reading reading={reading} />}
+      <div className="grid gap-x-10 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)]">
+        <h1 className="text-3xl md:text-3xl lg:pt-2">Explore colleges</h1>
+        <div>
+          <SchoolSearch
+            size="lg" label="Search by name or describe what you want" placeholder="A college, or what you want" defaultValue={url.q}
+            onSearch={(q) => go({ q, filters: {}, sort: null })}
+          />
+          <div role="status">{reading && url.q && <NotUsed reading={reading} />}</div>
+        </div>
       </div>
 
       <div className="mt-5 hidden md:block"><FilterBar {...panel} onOpen={startEditing} /></div>
@@ -142,7 +161,7 @@ export function Explore({ meta }: { meta: Meta | null }) {
         <Button className="flex-1 px-3" onClick={() => { startEditing(); setSheet(true); }}>
           <ListFilter aria-hidden className="size-4" />Filters{chips.length > 0 && <span className="tabular-nums text-pen">{chips.length}<span className="sr-only"> on</span></span>}
         </Button>
-        <Button className="flex-1 px-3" aria-expanded={showWeights} onClick={() => setWeighing(!showWeights)}>
+        <Button className="flex-1 px-3" aria-expanded={showWeights} onClick={openSliders}>
           <SlidersHorizontal aria-hidden className="size-4" />What matters
         </Button>
       </div>
@@ -173,30 +192,25 @@ export function Explore({ meta }: { meta: Meta | null }) {
         </ul>
       )}
 
-      {needsZip && (
-        <div className="mt-5 border-l-4 border-pen bg-wash px-4 py-4">
-          <p className="mb-3 font-semibold">Where is home? We need it to measure distance.</p>
-          <ZipInput className="max-w-xs" />
-        </div>
-      )}
+      <ZipPrompt
+        needed={needsZip} className="mt-5 border-l-4 border-pen bg-wash px-4 py-4"
+        title={<p className="mb-3 font-semibold">Where is home? We need it to measure distance.</p>}
+      />
 
       {ready && (student || showWeights) && (
-        <section aria-labelledby="matters" className="mt-5 border-y border-rule py-3">
+        // On phones the open sliders stay put while the list scrolls under them, so the reordering can be seen.
+        <section ref={sliders} aria-labelledby="matters" className={cn("mt-5 scroll-mt-14 border-y border-rule bg-paper py-3", showWeights && "max-md:sticky max-md:top-14 max-md:z-20 max-md:-mx-4 max-md:px-4 max-md:pb-1")}>
           <div className="flex flex-wrap items-center justify-between gap-x-6">
-            <h2 id="matters" className="text-base md:text-base">{showWeights ? "What matters to you" : <span className="max-md:sr-only">What matters to you</span>}</h2>
-            <Answers student={student} majorLabel={majorLabel} stepHref={stepHref} />
-            <Button variant="quiet" size="sm" className="-mr-3 max-md:hidden" aria-expanded={showWeights} onClick={() => setWeighing(!showWeights)}>
-              {showWeights ? "Hide sliders" : "Show sliders"}
-            </Button>
+            <h2 id="matters" className={cn("text-base md:text-base", !showWeights && "max-md:sr-only")}>What matters to you</h2>
+            <Answers student={student} majorLabel={majorLabel} stepHref={stepHref} className={showWeights ? "max-md:hidden" : undefined} />
+            <div className={cn("-mr-3 flex", !showWeights && "max-md:hidden")}>
+              {showWeights && adjusted && <Button variant="quiet" size="sm" onClick={() => answer({ weights: { ...DEFAULT_WEIGHTS } })}>Reset</Button>}
+              <Button variant="quiet" size="sm" aria-expanded={showWeights} onClick={() => setWeighing(!showWeights)}>
+                {showWeights ? "Hide sliders" : "Show sliders"}
+              </Button>
+            </div>
           </div>
-          {showWeights && (
-            <>
-              <WeightSliders stepHref={stepHref} className="mt-1 grid grid-cols-2 gap-x-5 text-sm md:grid-cols-3 lg:grid-cols-6 lg:gap-x-6" />
-              {student?.weights && Object.entries(DEFAULT_WEIGHTS).some(([key, value]) => student.weights?.[key as keyof typeof DEFAULT_WEIGHTS] !== value) && (
-                <Button variant="quiet" size="sm" className="-ml-3" onClick={() => answer({ weights: { ...DEFAULT_WEIGHTS } })}>Reset the sliders</Button>
-              )}
-            </>
-          )}
+          {showWeights && <WeightSliders stepHref={stepHref} className="mt-1 grid grid-cols-2 gap-x-4 text-sm md:grid-cols-3 lg:grid-cols-6 lg:gap-x-6" />}
         </section>
       )}
       {ready && !student && !showWeights && <QuestionsPrompt />}
@@ -204,14 +218,15 @@ export function Explore({ meta }: { meta: Meta | null }) {
       <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <h2 id="results" ref={results} tabIndex={-1} className="scroll-mt-20 text-xl outline-none md:text-xl">{ready ? totalText : "Colleges"}</h2>
+          {ready && !student && sort === "fit" && !mapped && <p className="mt-1 max-w-[60ch] text-sm text-ink-soft">Best overall value first: price, graduation, and pay, counted together.</p>}
           {data && data.excluded_for_missing_data > 0 && <LeftOut missing={data.excluded_for_missing_data} chips={chips} />}
         </div>
         <div className="flex items-end gap-3 max-sm:w-full">
           {!mapped && (
             <Select label={<span className="sr-only">Sort by</span>} className="flex-1 sm:w-60 [&_label]:mb-0" value={sort} onChange={(event) => go({ sort: event.target.value as SortKey })}>
               {(Object.keys(SORT_LABEL) as SortKey[])
-                .filter((key) => (key !== "fit" || student) && (key !== "distance" || student?.home_zip3))
-                .map((key) => <option key={key} value={key}>{SORT_LABEL[key]}</option>)}
+                .filter((key) => key !== "distance" || student?.home_zip3)
+                .map((key) => <option key={key} value={key}>{key === "fit" && !student ? "Best overall value" : SORT_LABEL[key]}</option>)}
             </Select>
           )}
           <SegmentedControl<View>
@@ -220,13 +235,13 @@ export function Explore({ meta }: { meta: Meta | null }) {
           />
         </div>
       </div>
-      <p role="status" className="sr-only">{ready && !loading && data ? `${totalText}.${data.results[0]?.fit && sort === "fit" ? ` Best fit: ${data.results[0].name}, ${data.results[0].fit.score} out of 100.` : ""}` : ""}</p>
+      <p role="status" className="sr-only">{ready && !loading && data ? `${totalText}.${student && data.results[0]?.fit && sort === "fit" ? ` Best fit: ${data.results[0].name}, ${data.results[0].fit.score} out of 100.` : ""}` : ""}</p>
 
       {failed ? <SearchError error={null} onRetry={retryReading} />
         : error ? <SearchError error={error} onRetry={retry} />
-        : !ready || !data ? <ResultsSkeleton />
+        : !ready || !data ? mapped ? <MapSkeleton /> : <ResultsSkeleton />
         : data.total === 0 ? <NothingFound chips={chips} request={request} onChoose={(chip) => setFilters(chip.without)} onClear={() => setFilters({})} />
-        : mapped ? data.points ? <CollegeMap points={data.points} total={data.total} home={data.home} student={viewer} /> : <Skeleton className="aspect-[975/610] w-full" />
+        : mapped ? data.points ? <CollegeMap points={data.points} total={data.total} home={data.home} student={viewer} /> : <MapSkeleton />
         : data.results.length === 0 ? <PastTheEnd onBack={() => turnPage(1)} loading={loading} />
         : (
           <>
@@ -243,16 +258,16 @@ export function Explore({ meta }: { meta: Meta | null }) {
 
 /* ---------- Pieces ---------- */
 
-/** How the phrase was understood, and which words were not. */
-function Reading({ reading }: { reading: InterpretResponse }) {
-  const used = reading.terms.filter((term) => !term.label.startsWith(NOT_USED));
+/** Words in the phrase that did nothing. The ones that did are the chips. */
+function NotUsed({ reading }: { reading: InterpretResponse }) {
   const skipped = reading.terms.filter((term) => term.label.startsWith(NOT_USED));
+  if (!skipped.length) return null;
+  const why = (label: string) => (label.endsWith("did not understand this") ? "" : ` (${label.slice(NOT_USED.length)})`);
   return (
-    <div className="mt-2.5 space-y-1 text-sm text-ink-soft">
-      {used.length > 0 && <p>Read as: <span className="text-ink">{used.map((term) => term.label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())).join(" · ")}</span></p>}
-      {skipped.map((term) => <p key={term.text}>We left out “{term.text}”: {term.label.slice(NOT_USED.length)}.</p>)}
-      {used.length === 0 && <p className="text-ink">Nothing in that turned into a filter, so this is every college. Try a name, a major, a state, or a price.</p>}
-    </div>
+    <p className="mt-2 text-sm text-ink-soft">
+      We didn’t use: {skipped.map((term) => term.text + why(term.label)).join(", ")}.
+      {skipped.length === reading.terms.length && !reading.sort && " So these are all the colleges. Try a name, a major, a state, or a price."}
+    </p>
   );
 }
 
@@ -267,7 +282,7 @@ function MilesChip({ chip, onRemove, onMiles }: { chip: Chip; onRemove: () => vo
 }
 
 /** Which answers the ranking uses, each a way to change it, and what is still missing. */
-function Answers({ student, majorLabel, stepHref }: { student: StudentProfile | null; majorLabel: (slug: string) => string; stepHref: (step: StepKey) => string }) {
+function Answers({ student, majorLabel, stepHref, className }: { student: StudentProfile | null; majorLabel: (slug: string) => string; stepHref: (step: StepKey) => string; className?: string }) {
   const used = (step: StepKey) => answersFor(step, student, majorLabel).length > 0;
   // The money answers are named and not shown: this line is on screen whenever a phone is passed around.
   const said: [StepKey, ReactNode][] = STEPS.filter(({ key }) => used(key) && key !== "priorities")
@@ -275,7 +290,7 @@ function Answers({ student, majorLabel, stepHref }: { student: StudentProfile | 
   const unsaid = ([["major", "a major"], ["home", "your state"], ["money", "family income"], ["scores", "test scores"]] as [StepKey, string][])
     .filter(([key]) => (key === "money" ? !student?.income : !used(key)));
   return (
-    <p className="mr-auto text-sm text-ink-soft">
+    <p className={cn("mr-auto text-sm text-ink-soft", className)}>
       {said.length > 0 && <>Ranked with {said.map(([key, label], index) => <span key={key}>{index > 0 && ", "}<Answer href={stepHref(key)}>{label}</Answer></span>)}. </>}
       {unsaid.length > 0 && <>Not counted yet: {unsaid.map(([key, label], index) => <span key={key}>{index > 0 && ", "}<Answer href={stepHref(key)}>{label}</Answer></span>)}.</>}
     </p>
@@ -299,11 +314,11 @@ function QuestionsPrompt() {
   return (
     <aside aria-label="Rank these for you" className="mt-5 flex items-start gap-3 border-y border-rule py-3 sm:items-center">
       <p className="min-w-0 flex-1 text-sm">
-        <strong className="font-semibold">These are the average prices, largest colleges first.</strong>{" "}
-        <span className="text-ink-soft">Answer a few questions to see your own price and a ranking made for you.</span>
-        <LinkButton href="/start" size="sm" className="mt-3 flex w-fit sm:hidden">Answer questions</LinkButton>
+        <strong className="font-semibold">Prices here are averages, and yours could be very different.</strong>{" "}
+        <span className="text-ink-soft">Answer a few questions to see your own, and every college ranked for you.</span>
+        <LinkButton href="/start" variant="primary" size="sm" className="mt-3 flex w-fit sm:hidden">Answer questions</LinkButton>
       </p>
-      <LinkButton href="/start" size="sm" className="max-sm:hidden">Answer questions</LinkButton>
+      <LinkButton href="/start" variant="primary" size="sm" className="max-sm:hidden">Answer questions</LinkButton>
       <IconButton
         label="Dismiss" className="-mr-3 -mt-2 sm:mt-0"
         onClick={() => {

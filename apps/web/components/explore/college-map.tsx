@@ -178,13 +178,14 @@ export default function CollegeMap({ points, total, home, student }: {
             <path d={LAND} className="fill-wash stroke-line" strokeWidth={unit * 0.75} />
             <path d={STATE_BORDERS} className="fill-transparent stroke-rule" strokeWidth={unit} />
             <Dots points={placed} unit={unit} saved={saved} />
+            {current && <circle cx={current.x} cy={current.y} r={9 * unit} strokeWidth={3 * unit} className="fill-transparent stroke-pen" />}
             {homeAt && (
               <g transform={`translate(${homeAt[0]} ${homeAt[1]}) scale(${unit})`}>
-                <path d="M-8 1L0-7L8 1M-5.5-1V7H5.5V-1" className="fill-paper stroke-pen" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-                <text x={13} y={5} className="fill-pen stroke-paper font-sans text-xs font-bold" strokeWidth={4} paintOrder="stroke">Home</text>
+                {/* Stands above the spot, so a college close to home is not hidden under it. */}
+                <path d="M0 0V-9M-8-16L0-24L8-16M-5.5-18V-9H5.5V-18" className="fill-paper stroke-pen" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+                <text x={13} y={-12} className="fill-pen stroke-paper font-sans text-xs font-bold" strokeWidth={4} paintOrder="stroke">Home</text>
               </g>
             )}
-            {current && <circle cx={current.x} cy={current.y} r={11 * unit} strokeWidth={3 * unit} className="fill-transparent stroke-pen" />}
           </svg>
           {hovered && (
             <p
@@ -235,7 +236,7 @@ function PointCard({ point, position, of, onStep, student }: { point: Placed; po
         {school ? (
           <>
             <p className="text-sm text-ink-soft">{school.city}, {school.state}</p>
-            <p className="mt-3"><strong className="font-display text-xl tabular-nums">{money(school.cost.amount)}</strong>{school.cost.amount !== null && <span className="text-sm text-ink-soft"> a year, {priceBasis(school, student)}</span>}</p>
+            <p className="mt-3"><strong className="font-display text-xl tabular-nums">{money(school.cost.amount)}</strong>{school.cost.amount !== null && <span className="text-sm text-ink-soft"> a year, {priceBasis(school, student).text}</span>}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><BandBadge band={school.chance.band} />{school.graduation_rate !== null && <span>{percent(school.graduation_rate)} graduate</span>}</p>
             {school.fit && <FitMark fit={school.fit} className="mt-4" />}
           </>
