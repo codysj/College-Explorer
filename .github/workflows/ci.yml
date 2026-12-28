@@ -82,7 +82,8 @@ jobs:
   # The student's whole path, in a browser, against the real API, database, and dataset.
   journey:
     name: End to end
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: that is 26.04 now, which this version of Playwright has no browser for.
+    runs-on: ubuntu-24.04
     services: *postgres
     env:
       NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000

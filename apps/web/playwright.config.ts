@@ -14,7 +14,8 @@ export default defineConfig({
   webServer: unitOnly
     ? undefined
     : {
-        command: "npm run dev -- --hostname 127.0.0.1 --port 3000",
+        // CI has just built the app, so it tests what would ship.
+        command: `npm run ${process.env.CI ? "start" : "dev"} -- --hostname 127.0.0.1 --port 3000`,
         url: "http://127.0.0.1:3000",
         reuseExistingServer: true,
         timeout: 120_000,
