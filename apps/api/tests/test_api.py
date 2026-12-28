@@ -12,6 +12,8 @@ from core import rate_limit
 from core.config import get_settings
 from core.logging import JsonFormatter
 from main import MAX_BODY_BYTES, app
+from schemas.search import SearchFilters
+from services.ranking import RANKING_VERSION
 
 HARVARD = 166027
 CODE = {"X-Sync-Code": "0" * 26}
@@ -41,7 +43,7 @@ def error_of(response) -> tuple[int, str]:
 def test_search_returns_a_personal_ranked_page(client: TestClient) -> None:
     student = {"home_state": "OH", "home_zip3": "432", "income": "30-48k", "major": "nursing", "sat": 1080}
     body = client.post("/search", json={"student": student, "page_size": 3, "include_points": True}).json()
-    assert body["ranking_version"] == "v2.0" and body["data_version"]
+    assert body["ranking_version"] == RANKING_VERSION and body["data_version"]
     assert len(body["results"]) == 3 and body["total"] == 1573 and len(body["points"]) > 1500
     first = body["results"][0]
     assert first["fit"]["reasons"] and first["cost"]["basis"] == "income" and first["major"]["slug"] == "nursing"
@@ -53,7 +55,7 @@ def test_reference_routes_are_cacheable_and_personal_ones_are_not(client: TestCl
         response = client.get(path)
         assert response.status_code == 200 and response.headers["cache-control"] == "public, max-age=3600", path
     assert client.post("/search", json={}).headers["cache-control"] == "no-store"
-    assert client.get("/search/interpret?q=nursing").headers["cache-control"] == "no-store"
+    assert client.post("/search/interpret", json={"q": "nursing"}).headers["cache-control"] == "no-store"
 
 
 def test_every_profile_can_be_built(client: TestClient) -> None:
@@ -78,7 +80,10 @@ def test_responses_are_compressed_and_carry_security_headers(client: TestClient)
         ("PATCH", "/search", {}, (405, "http_405")),
         ("GET", "/schools/abc", {}, (422, "validation_error")),
         ("GET", f"/schools/{HARVARD}/similar?variant=nicer", {}, (422, "validation_error")),
-        ("GET", "/search/interpret?q=" + "a" * 201, {}, (422, "validation_error")),
+        ("POST", "/search/interpret", {"json": {"q": "a" * 201}}, (422, "validation_error")),
+        ("POST", "/search/interpret", {"json": {"q": ""}}, (422, "validation_error")),
+        # What a student types never goes in an address.
+        ("GET", "/search/interpret?q=nursing", {}, (405, "http_405")),
         ("POST", "/search", {"content": "{"}, (422, "validation_error")),
         ("POST", "/search", {"json": {"student": {"sat": 3000}}}, (422, "validation_error")),
         ("POST", "/search", {"json": {"filters": {"colour": "red"}}}, (422, "validation_error")),
@@ -129,6 +134,32 @@ def test_a_failed_save_does_not_put_the_list_in_the_logs(
     assert "database_error" in written and "zebra" not in written + response.text
 
 
+def test_a_shape_we_got_wrong_does_not_put_the_phrase_in_the_logs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Pydantic quotes the value it rejects, and here that is what the student typed.
+    monkeypatch.setattr("api.routes.schools.interpret", lambda corpus, q: SearchFilters(name=q * 20))
+    response = client.post("/search/interpret", json={"q": "zebra studies"})
+    assert error_of(response) == (500, "internal_server_error")
+    written = "".join(JsonFormatter().format(record) for record in caplog.records if not record.name.startswith("httpx"))
+    assert "invalid_response" in written and "SearchFilters" in written and "zebra" not in written + response.text
+
+
+def test_a_very_long_name_is_cut_and_not_an_error(client: TestClient) -> None:
+    response = client.post("/search/interpret", json={"q": "st " * 66})
+    assert response.status_code == 200 and len(response.json()["filters"]["name"]) <= 100
+
+
+def test_starting_lists_is_limited_more_tightly_than_saving_them(client: TestClient, broken_database) -> None:
+    rate_limit._counters.clear()
+    body = {"data": {}, "base_version": 0}
+    assert {client.post("/workspace", json=body).status_code for _ in range(30)} == {503}
+    assert error_of(client.post("/workspace", json=body)) == (429, "http_429")
+    for _ in range(40):
+        assert client.put("/workspace", headers=CODE, json={**body, "base_version": 1}).status_code == 503
+    rate_limit._counters.clear()
+
+
 def test_too_many_requests_say_when_to_return(client: TestClient, broken_database) -> None:
     for _ in range(get_settings().rate_limit_requests):
         client.post("/analytics/events", json={"event": "visit"})
@@ -139,13 +170,13 @@ def test_too_many_requests_say_when_to_return(client: TestClient, broken_databas
 
 def test_logs_hold_one_line_per_request_and_nothing_a_student_typed(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO):
-        client.get("/search/interpret?q=zebra+studies")
+        client.post("/search/interpret", json={"q": "zebra studies 4321 sat"})
         client.get("/schools/suggest?q=zebra")
         client.post("/search", json={"student": {"income": "0-30k", "sat": 4321}, "filters": {"name": "zebra"}})
         client.get("/workspace", headers={"X-Sync-Code": "zebra"})
     access = [record for record in caplog.records if record.name == "access"]
     assert [(r.method, r.route, r.status) for r in access] == [
-        ("GET", "/search/interpret", 200), ("GET", "/schools/suggest", 200), ("POST", "/search", 422), ("GET", "/workspace", 422),
+        ("POST", "/search/interpret", 200), ("GET", "/schools/suggest", 200), ("POST", "/search", 422), ("GET", "/workspace", 422),
     ]
     assert all(r.duration_ms >= 0 and r.request_id for r in access)
     ours = [record for record in caplog.records if not record.name.startswith("httpx")]

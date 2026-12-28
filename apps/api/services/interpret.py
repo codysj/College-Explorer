@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
 
-from schemas.search import InterpretedTerm, InterpretResponse, SearchFilters, SortKey
+from schemas.search import InterpretedProfile, InterpretedTerm, InterpretResponse, SearchFilters, SortKey
 from services.corpus import STATE_NAMES, ByIdentity, Corpus, normalize, spellings
 from services.personal import EVERYONES_REACH_RATE, LIKELY_RATE, REACH_RATE
 from services.ranking import money
@@ -19,6 +19,7 @@ from services.search import city_center, matches_name
 # Labels for words that did not become a filter all start with this, so the UI can set them apart.
 NOT_USED = "Not used"
 
+MAX_NAME = 100  # SearchFilters.name
 NEAR_HOME_MILES = 100
 NEAR_CITY_MILES = 25
 
@@ -71,17 +72,25 @@ FILLER = set(
     "bachelors study studying student students that have has offer offers offering good best top great nice i "
     "im want wants looking look me my is are be which where what who can get into please find show some any "
     "cost costs costing tuition price area state states city town year years per options option undergrad rate rates "
-    "not too really very lots lot it its".split()
+    "not too really very lots lot it its affiliation affiliated but except all anywhere anything".split()
 )
 
-NUMBER = r"\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|thousand\b)?"
-PER_YEAR = r"(?:\s*(?:dollars|bucks))?(?:\s*(?:a|per|/|each)\s*(?:year|yr))?"
+# Possessive (*+, ?+), so a number is read whole or not at all: "25%" must never be tried as "2".
+NUMBER = r"\$?\s*(\d[\d,]*+(?:\.\d+)?+)\s*(k\b|thousand\b)?+"
+INCOME_TOPS = (("0-30k", 30_000), ("30-48k", 48_000), ("48-75k", 75_000), ("75-110k", 110_000))
+PERIODS = {"semester": 2, "term": 2, "month": 12}
+PER = r"(?:\s*(?:dollars|bucks))?+(?:\s*(?:a|per|/|each)\s*(year|yr|semester|term|month)\b)?+"
 AT_MOST = r"(?:under|below|less than|cheaper than|no more than|up to|at most|max(?:imum)?(?: of)?|budget(?: of| is)?|<=?)"
 AT_LEAST = r"(?:over|above|at least|more than|higher than|greater than|better than|of at least|>=?)"
-NOT_MONEY = r"(?!\s*(?:%|percent|miles?\b|mi\b|students|undergrads|undergraduates|people|kids|gpa|sat|act))"
+NOT_MONEY = (
+    r"(?!\s*(?:%|percent|miles?\b|mi\b|hours?\b|hrs?\b|min(?:ute)?s?\b|years\b|students|undergrads|undergraduates|people|kids|gpa|sat|act))"
+)
 
+CLASS_SIZE = "class size is something you can ask for in your profile"
 GRADUATION = r"(?:graduation|grad|completion)(?:\s+rates?)?"
-ADMISSION = r"(?:admissions?|acceptance|admit|admittance)(?:\s+rates?)?"
+ADMISSION = r"(?:admissions?|acceptance|admits?|admittance|accepts?)(?:\s+rates?)?"
+
+NOT_AGAINST = f"{NOT_USED}: we can filter for something, but not against it"
 
 
 class Reading:
@@ -94,6 +103,7 @@ class Reading:
         self.text = "".join(ch.lower() if len(ch.lower()) == 1 else ch for ch in query).replace("’", "'")
         self.filters: dict[str, Any] = {}
         self.sort: SortKey | None = None
+        self.profile = InterpretedProfile()
         self.places: list[tuple[str, Any]] = []
         self.terms: list[tuple[int, InterpretedTerm]] = []
 
@@ -109,6 +119,17 @@ class Reading:
             if label is not None:
                 self.take(match.start(), match.end(), label)
             position = max(match.end(), match.start() + 1)
+
+    def put(self, key: str, value: Any, label: str) -> Callable[[re.Match[str]], str]:
+        """A reader that sets one filter."""
+        def read(match: re.Match[str]) -> str:
+            self.filters[key] = value
+            return label
+        return read
+
+    def name(self, start: int, end: int, label: str) -> None:
+        self.filters["name"] = self.query[start:end][:MAX_NAME]
+        self.take(start, end, label.format(self.query[start:end]))
 
     def add(self, key: str, value: Any) -> None:
         values = self.filters.setdefault(key, [])
@@ -127,6 +148,7 @@ def words(*options: str) -> str:
 
 def interpret(corpus: Corpus, query: str) -> InterpretResponse:
     r = Reading(corpus, query)
+    read_negations(r)  # First, or every later rule reads "not in Texas" as Texas.
     read_school_names(r)
     read_numbers(r)
     read_liberal_arts(r)
@@ -140,8 +162,110 @@ def interpret(corpus: Corpus, query: str) -> InterpretResponse:
         query=query,
         filters=SearchFilters(**r.filters),
         sort=r.sort,
+        profile=r.profile,
         terms=[term for _, term in sorted(r.terms, key=lambda item: item[0])],
     )
+
+
+# Negations
+
+# "Not" in front of these has a filter that means the same, or a rule of its own further down.
+_TOO = r"(?:(?:too|very|so|that|super|really|highly|extremely) )*"
+NEGATOR = re.compile(
+    r"(?<![\w-])(?:(?P<strong>any(?:where|thing|one|place) but|(?:any(?:where|thing|one|place) )?except(?: for)?|excluding|outside(?: of)?|other than|avoid(?:ing)?"
+    r"|not(?! (?:sure|requir))|isn't|aren't|don't want)|no|non|without)(?=[\s-])"
+)
+SMALL_WORDS = set("a an the any all in near around at to of for from is too very so that on by".split())
+DIRECTIONS = {"northern", "southern", "eastern", "western", "central", "upstate"}
+CONNECTORS = {",", "or", "nor", "and"}
+STOPS = CONNECTORS | set("but with under below less over above within in near that has have".split())
+NEGATABLE = (
+    "religious christian catholic jesuit lutheran baptist methodist presbyterian jewish mormon quaker adventist lds public private "
+    "small smaller tiny medium large big bigger huge rural urban suburban suburbs suburb city cities town towns hbcu hbcus tribal "
+    "womens girls ivies elite online selective competitive"
+).split() + [
+    "big city", "big cities", "large city", "major city", "small town", "small towns", "college town", "historically black",
+    "hispanic serving", "all womens", "all girls", "ivy league", "liberal arts", "test optional", "state school", "state schools",
+]
+
+
+@lru_cache(maxsize=4)
+def negatable(corpus: ByIdentity) -> dict[str, str]:
+    """Everything a "not" can apply to, normalized -> what sort of thing it is."""
+    phrases, acronyms = name_index(corpus)
+    places = (
+        *STATES, *(code.lower() for code in CODES if code.lower() not in CODE_WORDS_NEVER), *AREAS, *REGIONS, *CITY_ALIASES,
+        *(school.search_city for school in corpus.value.schools),
+    )
+    return (
+        dict.fromkeys((normalize(phrase) for phrase in major_pattern(corpus)[1]), "thing")
+        | dict.fromkeys(NEGATABLE, "thing")
+        | dict.fromkeys((normalize(place) for place in places), "place")
+        | dict.fromkeys(phrases | acronyms, "school")
+    )
+
+
+def read_negations(r: Reading) -> None:
+    """There is no filter against anything, so what follows a "not" is set aside rather than read as its opposite."""
+    r.each(words(rf"(?:not|less|non)[- ]{_TOO}(?:selective|competitive|(?:hard|difficult|tough) to get in(?:to)?)"),
+           r.put("min_admission_rate", LIKELY_RATE, f"Admits at least {LIKELY_RATE:.0%}"))
+    r.each(words(r"(?:sat|act|tests?(?: scores?)?)(?: (?:or|and) act)?(?: scores?)? (?:(?:is |are )?not|isn't|aren't) (?:required|needed)"),
+           r.put("test_optional", True, "Does not require test scores"))
+    cheap = cheap_price(r.corpus)
+    r.each(words(rf"not {_TOO}(?:expensive|pricey)"),
+           r.put("max_cost", cheap, f"Under {money(cheap)} a year, the cheapest third of colleges"))
+    r.each(words(rf"not {_TOO}far(?: from (?:me|here|(?:my )?home)|(?! from))"),
+           r.put("max_distance_miles", NEAR_HOME_MILES, f"Within {NEAR_HOME_MILES} miles of home"))
+    # "Not too far from Boston" is a radius, and the city rules know how to read one.
+    r.text = re.sub(rf"(?<![\w-])not {_TOO}far from(?![\w-])", lambda m: "near".ljust(len(m.group())), r.text)
+
+    position = 0
+    while match := NEGATOR.search(r.text, position):
+        position = _end_of_negated(r, match)
+        if position is None:
+            position = match.end()
+        else:
+            r.take(match.start(), position, NOT_AGAINST)
+
+
+def _end_of_negated(r: Reading, negator: re.Match[str]) -> int | None:
+    rest = re.match(r"[^\0;:!?()]*", r.text[negator.end() :]).group()
+    tokens = [(m.group(), negator.end() + m.end()) for m in re.finditer(r",|[\w&'.-]*[\w']", rest)]
+    known = negatable(ByIdentity(r.corpus))
+
+    def thing_at(first: int) -> tuple[int, str] | None:
+        """The longest thing starting here, as (index after it, sort)."""
+        for last in range(min(len(tokens), first + 7), first, -1):
+            if sort := known.get(" ".join(normalize(word) for word, _ in tokens[first:last])):
+                return last, sort
+        return None
+
+    # "Texas, Oklahoma, or Arkansas": the "not" carries over to more of the same sort.
+    end = sort = None
+    index = 0
+    while True:
+        while index < len(tokens) and tokens[index][0] in SMALL_WORDS:
+            index += 1
+        if index < len(tokens) and tokens[index][0] in DIRECTIONS and (after := thing_at(index + 1)) and after[1] == "place":
+            index += 1
+        found = thing_at(index)
+        if found is None or sort not in (None, found[1]):
+            break
+        index, sort = found
+        end = tokens[index - 1][1]
+        carries = CONNECTORS if sort == "place" else {"or", "nor"}
+        if index >= len(tokens) or tokens[index][0] not in carries:
+            break
+        while index < len(tokens) and tokens[index][0] in CONNECTORS:
+            index += 1
+    if end is not None or not negator.group("strong"):
+        return end
+
+    # Not something we know. Set aside the whole clause, since any word of it would be read the wrong way round.
+    while index < len(tokens) and tokens[index][0] not in STOPS:
+        end = tokens[index][1]
+        index += 1
+    return end
 
 
 # Names
@@ -178,8 +302,7 @@ def read_school_names(r: Reading) -> None:
                 or (length >= 3 and re.match(r"(?:the )?university of ", name) and _begins_a_name(r, r.text[start:end]))
             )
             if found and name not in STATE_WORDS:
-                r.filters["name"] = r.query[start:end]
-                r.take(start, end, f"Named “{r.query[start:end]}”")
+                r.name(start, end, "Named “{}”")
                 return
 
 
@@ -200,11 +323,18 @@ def _begins_a_name(r: Reading, text: str) -> bool:
 # Numbers
 
 
+def yearly(match: re.Match[str]) -> float:
+    """Dollars a year, from a match ending in NUMBER and PER."""
+    number, thousands, period = match.groups()[-3:]
+    amount = float(number.replace(",", ""))
+    if thousands or ("$" not in match.group() and amount <= 100):
+        amount *= 1000  # "under 20k", and "under 20", which nobody means literally
+    return amount * PERIODS.get(period, 1)
+
+
 def read_numbers(r: Reading) -> None:
     def cost(match: re.Match[str]) -> str | None:
-        amount = float(match.group(1).replace(",", ""))
-        if match.group(2) or ("$" not in match.group() and amount <= 100):
-            amount *= 1000  # "under 20k", and "under 20", which nobody means literally
+        amount = yearly(match)
         if not 1000 <= amount <= 200_000:
             return None
         r.filters["max_cost"] = round(amount)
@@ -233,19 +363,59 @@ def read_numbers(r: Reading) -> None:
         return read
 
     r.each(rf"(?:within|under|less than|up to)\s*(\d[\d,]*)\s*(?:miles?|mi)\b(?:\s+(?:of|from)\s+(?:home|me|here|(?!\d)([a-z][a-z .]+?)(?=$|[,\0]|\s+(?:under|with|for|that))))?", miles)
+    # Possessive, because "max of" also reads as "max" then "of": backtracking over a long run would take minutes.
+    limit = rf"(?:(?:of|is|are|scores?|around|about|{AT_MOST}|{AT_LEAST})\s*)*+"
+
+    def one_or_range(number: str) -> str:
+        return rf"{limit}(?:between\s+{number}\s*and\s*)?{number}(?:\s*(?:-|to)\s*{number})?"
+
+    def one_number(match: re.Match[str]) -> bool:
+        """Said of the student, "1200 sat", and not a limit or a range, "sat under 1200"."""
+        return len(re.findall(r"\d[\d.,]*", match.group())) == 1 and not re.search(rf"{AT_MOST}|{AT_LEAST}", match.group())
+
+    def score(match: re.Match[str]) -> str:
+        test, number = re.search("sat|act|gpa", match.group()).group(), re.search(r"\d[\d.,]*", match.group()).group().replace(",", "")
+        low, high = {"sat": (400, 1600), "act": (1, 36)}.get(test, (1, 0))
+        if one_number(match) and number.isdigit() and low <= int(number) <= high:
+            setattr(r.profile, test, int(number))
+        return f"{NOT_USED}: grades and scores belong in your profile"
+
+    def income(match: re.Match[str]) -> str:
+        if one_number(match):
+            amount = yearly(re.search(NUMBER + PER, match.group()))
+            r.profile.income = next((bracket for bracket, top in INCOME_TOPS if amount <= top), "110k+")
+        return f"{NOT_USED}: your family's income belongs in your profile"
+
     percent_tail = r"\s*(\d{1,3})\s*(?:%|percent)?(?:\s*(?:\+|or (?:more|higher|better|above)))?"
+    r.each(rf"{GRADUATION}\s*(?:is\s+)?{AT_MOST}{percent_tail}|{AT_MOST}{percent_tail}\s*{GRADUATION}",
+           lambda m: f"{NOT_USED}: we can set a lowest graduation rate, not a highest")
     r.each(rf"{GRADUATION}\s*(?:is\s+)?{AT_LEAST}{percent_tail}|{AT_LEAST}?{percent_tail}\s*{GRADUATION}",
            rate("min_graduation_rate", "At least {}% graduate"))
     r.each(rf"{ADMISSION}\s*(?:is\s+)?{AT_LEAST}{percent_tail}|{AT_LEAST}{percent_tail}\s*{ADMISSION}",
            rate("min_admission_rate", "Admits at least {}%"))
     r.each(rf"{ADMISSION}\s*(?:is\s+)?{AT_MOST}{percent_tail}|{AT_MOST}{percent_tail}\s*{ADMISSION}",
            rate("max_admission_rate", "Admits at most {}%"))
+    r.each(rf"\bclass(?:es)?(?: sizes?)?\s+{limit}\d+(?:\s*(?:students|people|kids))?", lambda m: f"{NOT_USED}: {CLASS_SIZE}")
+    r.each(rf"{AT_LEAST}\s*{NUMBER}\s*(?:students|undergrads|undergraduates|people|kids)\b",
+           lambda m: f"{NOT_USED}: choose small, medium, or large instead")
     r.each(rf"(?:under|below|less than|fewer than|up to)\s*(\d[\d,]*)\s*(k\b)?\s*(?:students|undergrads|undergraduates|people|kids)\b", students)
-    r.each(r"(?:sat|act|gpa)\b[^\w\0]*(?:of|is|score)?\s*\d[\d.]*|\d[\d.]*\s*(?:on (?:the|my) )?(?:sat|act|gpa)\b",
-           lambda m: f"{NOT_USED}: grades and scores belong in your profile")
-    r.each(rf"{AT_MOST}\s*{NUMBER}{NOT_MONEY}{PER_YEAR}", cost)
-    r.each(rf"\$\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b|thousand\b)?{NOT_MONEY}{PER_YEAR}(?:\s+budget)?", cost)
-    r.each(rf"(?<![\w.])(\d{{1,3}})\s*(k\b)(?:\s+budget|{PER_YEAR})?", cost)
+    # Numbers that are not a price come first, or "SAT under 1100" is a college for $1,100.
+    a_score = r"\d[\d.,]*+(?!\s*k\b)"
+    r.each(rf"\b(?:sat|act|gpa)\b[^\w\0]*{one_or_range(a_score)}"
+           rf"|(?:{AT_MOST}\s*|{AT_LEAST}\s*)?\d[\d.,]*+\s*(?:on (?:the|my) )?(?:sat|act|gpa)\b", score)
+    r.each(rf"\b(?:(?:family|household|parents'?|our|my)\s+)*incomes?\s*{one_or_range(NUMBER)}{PER}"
+           rf"|\b(?:we|parents|family) (?:make|makes|earn|earns)\s+{one_or_range(NUMBER)}{PER}"
+           rf"|(?:{AT_MOST}\s*|{AT_LEAST}\s*)?{NUMBER}\s+(?:(?:family|household)\s+)?income\b", income)
+    r.each(rf"\b(?:earn(?:ings?|s)?|salar(?:y|ies)|mak(?:e|ing))\s+{one_or_range(NUMBER)}{PER}",
+           lambda m: f"{NOT_USED}: we can sort by earnings, but not set a lowest")
+    r.each(rf"{AT_LEAST}\s*{NUMBER}{NOT_MONEY}{PER}|{NUMBER}{NOT_MONEY}{PER}\s*(?:\+|or (?:more|higher|above)\b)",
+           lambda m: f"{NOT_USED}: we can set a highest price, not a lowest")
+    # "10k to 20k" is a budget of 20k. Both ends have to look like money: "20k and 4 year" is not a range.
+    money_like = r"(?:\$\s*\d[\d,.]*+(?:\s*k\b)?|\d[\d,.]*+\s*(?:k|thousand)\b)"
+    r.each(rf"(?:between\s+)?{money_like}\s*(?:-|to|and)\s*(?={money_like}){NUMBER}{NOT_MONEY}{PER}", cost)
+    r.each(rf"{AT_MOST}\s*{NUMBER}{NOT_MONEY}{PER}", cost)
+    r.each(rf"(?=\$){NUMBER}{NOT_MONEY}{PER}(?:\s+budget)?", cost)
+    r.each(rf"(?<![\w.])(\d{{1,3}}+)\s*(k\b){NOT_MONEY}{PER}(?:\s+budget)?", cost)
 
 
 # Fixed phrases
@@ -267,11 +437,7 @@ def read_liberal_arts(r: Reading) -> None:
 
 
 def read_phrases(r: Reading) -> None:
-    def put(key: str, value: Any, label: str) -> Callable[[re.Match[str]], str]:
-        def read(match: re.Match[str]) -> str:
-            r.filters[key] = value
-            return label
-        return read
+    put = r.put
 
     def include(key: str, value: Any, label: str) -> Callable[[re.Match[str]], str]:
         def read(match: re.Match[str]) -> str:
@@ -294,10 +460,8 @@ def read_phrases(r: Reading) -> None:
 
     r.each(words("in[- ]state(?: tuition)?"), unusable("your costs already count your home state"))
     r.each(words("undecided(?: majors?)?", "undeclared", "not sure(?: yet)?"), unusable("with no major chosen, every college counts"))
-    r.each(words("(?:not|non|no|isn't|aren't)[- ](?:a |too )?(?:religious|christian|catholic|private|public|big|small|rural|urban)"),
-           unusable("we can filter for something, but not against it"))
     r.each(words("small(?:er)? class(?:es| sizes?)?", "low student[- ](?:to[- ])?(?:faculty|teacher) ratio"),
-           unusable("class size is something you can ask for in your profile"))
+           unusable(CLASS_SIZE))
     r.each(words(r"(?:ncaa )?(?:division|div|d)[- ]?(?:iii|ii|i|1|2|3|one|two|three)(?: (?:sports|athletics))?", "ncaa"),
            unusable("we cannot filter by athletics division"))
 
@@ -318,7 +482,7 @@ def read_phrases(r: Reading) -> None:
                put("max_cost", cheap, f"Under {money(cheap)} a year, the cheapest third of colleges"))
     r.each(words(rf"(?:high|good|strong|great) {GRADUATION}"),
            put("min_graduation_rate", 0.7, "At least 70% graduate"))
-    r.each(words("easy to get in(?:to)?", "easier to get in(?:to)?", "easy admissions?", "(?:not|less|non)[- ](?:very )?selective",
+    r.each(words("easy to get in(?:to)?", "easier to get in(?:to)?", "easy admissions?",
                  rf"high {ADMISSION}", "safety(?: schools?)?", "safeties"),
            put("min_admission_rate", LIKELY_RATE, f"Admits at least {LIKELY_RATE:.0%}"))
     r.each(words("(?:highly|very|most|extremely|super) selective", "elite", "hard(?:est)? to get in(?:to)?", "most competitive"),
@@ -347,7 +511,7 @@ def read_phrases(r: Reading) -> None:
     r.each(words("suburban", "in the suburbs", "suburbs?"), include("settings", "suburb", "In a suburb"))
     r.each(words("(?:in )?(?:a |the )?(?:big|major|large) cit(?:y|ies)", "in (?:a |the )?city", "urban"),
            include("settings", "city", "In a city"))
-    r.each(words("near me", "near (?:my )?home", "close(?:r)? to (?:my )?home", "nearby", "close by", "around me", "near here"),
+    r.each(words("near (?:me|here|(?:my )?home)", "close(?:r)? to (?:my )?home", "nearby", "close by", "around me"),
            put("max_distance_miles", NEAR_HOME_MILES, f"Within {NEAR_HOME_MILES} miles of home"))
 
 
@@ -465,7 +629,7 @@ def read_cities(r: Reading) -> None:
     cities: dict[str, set[str]] = {}
     for school in r.corpus.schools:
         cities.setdefault(school.search_city, set()).add(school.state)
-    for match in list(re.finditer(r"(?<!\w)(in|near|around|close to|outside(?: of)?)\s+(?=[a-z])", r.text)):
+    for match in list(re.finditer(r"(?<!\w)(in|near|around|close to)\s+(?=[a-z])", r.text)):
         following = list(re.finditer(r"[a-z.']+", r.text[match.end() :].split("\0")[0]))[:4]
         for count in range(len(following), 0, -1):
             end = match.end() + following[count - 1].end()
@@ -516,6 +680,8 @@ def settle_places(r: Reading) -> None:
 
 
 def read_leftovers(r: Reading) -> None:
+    # Each try reads every school's names. A real phrase leaves one or two scraps, not a hundred.
+    tries = 5
     for run in re.finditer(r"[^\0,;:!?()\"]+", r.text):
         tokens = [m for m in re.finditer(r"[\w&'.+-]+", run.group())]
         tokens = [m for m in tokens if normalize(m.group())]
@@ -530,8 +696,8 @@ def read_leftovers(r: Reading) -> None:
             continue
         start, end = run.start() + tokens[0].start(), run.start() + tokens[-1].end()
         text = normalize(r.text[start:end])
-        if "name" not in r.filters and any(matches_name(school, text) for school in r.corpus.schools):
-            r.filters["name"] = r.query[start:end]
-            r.take(start, end, f"Name or city has “{r.query[start:end]}”")
+        tries -= 1
+        if "name" not in r.filters and tries >= 0 and any(matches_name(school, text) for school in r.corpus.schools):
+            r.name(start, end, "Name or city has “{}”")
         else:
             r.take(start, end, f"{NOT_USED}: we did not understand this")

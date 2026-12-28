@@ -8,6 +8,7 @@ import { track } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   addItems, getWorkspace, isListed, MAX_COMPARE, MAX_LIST, newItem, removeItem, toggleCompare, updateWorkspace, useWorkspaceValue,
+  type Workspace,
 } from "@/lib/workspace";
 
 type Props = { school: { school_id: number; name: string }; size?: "sm" | "md"; /** Icon only, for tight rows. */ compact?: boolean; className?: string };
@@ -53,9 +54,13 @@ export function CompareButton({ school, size = "sm", compact, className }: Props
 
   function toggle() {
     const before = getWorkspace();
-    if (updateWorkspace((ws) => toggleCompare(ws, school.school_id)) === before) {
-      toast(`You can compare ${MAX_COMPARE} colleges at a time. Remove one first.`);
-    }
+    const after = updateWorkspace((ws) => toggleCompare(ws, school.school_id));
+    if (after === before) return toast(`You can compare ${MAX_COMPARE} colleges at a time. Remove one first.`);
+    const has = (ws: Workspace) => ws.compare.includes(school.school_id);
+    toast(`${has(after) ? "Added to" : "Removed from"} Compare`, {
+      // Only while it is still as this press left it, or undo would do the opposite.
+      undo: () => updateWorkspace((ws) => (has(ws) === has(after) ? toggleCompare(ws, school.school_id) : ws)),
+    });
   }
 
   const Icon = chosen ? Check : Plus;

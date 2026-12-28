@@ -10,9 +10,10 @@ import { BandBadge } from "@/components/ui/data";
 import { FitMark } from "@/components/ui/fit-mark";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/states";
+import { Term } from "@/components/ui/term";
 import { toast } from "@/components/ui/toast";
 import { getSchool } from "@/lib/api";
-import { day, daysUntil, money, schoolHref, UNKNOWN } from "@/lib/format";
+import { day, daysUntil, money, priceBasis, schoolHref, UNKNOWN } from "@/lib/format";
 import { estimateCost, summarizeOffer } from "@/lib/offers";
 import { cn } from "@/lib/utils";
 import {
@@ -70,6 +71,7 @@ function LetterLine({ item }: { item: ListItem }) {
 }
 
 export function SchoolRow({ item, card, loading }: { item: ListItem; card?: SchoolCard; loading: boolean }) {
+  const student = useWorkspaceValue((ws) => ws.student);
   const id = item.school_id;
   const name = card?.name ?? item.name;
   const done = TASKS.filter((key) => item.tasks[key]).length;
@@ -106,7 +108,7 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
           ) : (
             <>
               <strong className="font-display text-lg tabular-nums">{money(card.cost.amount)}</strong>
-              <span className="text-ink-soft lg:block lg:text-xs"> a year, {card.cost.basis === "income" ? "your income" : "average"}{card.cost.out_of_state_added ? ", out of state" : ""}</span>
+              <span className="text-ink-soft lg:block lg:text-xs"> a year, {priceBasis(card, student).text}</span>
             </>
           ))}
         </p>
@@ -166,6 +168,11 @@ export function SchoolRow({ item, card, loading }: { item: ListItem; card?: Scho
                 ))}
               </div>
             </fieldset>
+            <p className="text-sm text-ink-soft">
+              The <Term k="fafsa">FAFSA</Term> is how you ask for federal aid. Some colleges also want the{" "}
+              <Term k="css_profile">CSS Profile</Term>. Send them as early as you can.{" "}
+              <a className="link" href="https://studentaid.gov/h/apply-for-aid/fafsa" target="_blank" rel="noopener">Start the FAFSA</a>
+            </p>
           </div>
           <div className="flex flex-col gap-3">
             <label className="flex flex-1 flex-col text-sm font-semibold">

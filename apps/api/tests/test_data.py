@@ -86,7 +86,12 @@ def test_majors_map_to_real_programs_without_overlap(corpus: dict) -> None:
     majors = json.loads((files.REFERENCE_DIR / "majors.json").read_text(encoding="utf-8"))
     codes = [code for major in majors for code in major["cip4"]]
     assert len(codes) == len(set(codes)), "a CIP code belongs to at most one major"
-    assert set(codes) <= {row["cip4"] for row in corpus["programs"]}
+    published = {row["cip4"] for row in corpus["programs"]}
+    assert set(codes) <= published
+    for major in majors:
+        others = major.get("also", []) + major.get("general", [])
+        assert all(any(code.startswith(other) for code in published) for other in others), major["slug"]
+        assert not set(others) & set(major["cip4"]) and not set(major.get("also", [])) & set(major.get("general", [])), major["slug"]
     assert len({major["slug"] for major in majors}) == len(majors)
     synonyms = [word for major in majors for word in major["synonyms"]]
     assert len(synonyms) == len(set(synonyms))

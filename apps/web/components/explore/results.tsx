@@ -8,28 +8,11 @@ import { CompareButton, SaveButton } from "@/components/list-actions";
 import { BandBadge } from "@/components/ui/data";
 import { FitMark } from "@/components/ui/fit-mark";
 import { Loading, Skeleton } from "@/components/ui/states";
-import { CONTROL_LABEL, miles, money, percent, schoolHref, UNKNOWN } from "@/lib/format";
+import { CONTROL_LABEL, miles, money, percent, priceBasis, schoolHref, UNKNOWN } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SchoolCard, SortKey, StudentProfile } from "@/types/api";
 
 import { useReorderAnimation } from "./hooks";
-
-/**
- * What the price is based on, in the fewest words that are still true (docs/decisions.md D2). The
- * caveat is the part that changes how to read the number, so it stays when space is short.
- */
-export function priceBasis({ cost, control }: SchoolCard, student: StudentProfile | null): { text: string; caveat?: string } {
-  const personal = cost.basis === "income";
-  if (cost.out_of_state_added) {
-    return { text: personal ? "with out-of-state tuition" : "average, out-of-state", caveat: "out-of-state price" };
-  }
-  // A public college publishes its price for residents, and this student has not said where home is.
-  if (control === "public" && !student?.home_state) {
-    return { text: personal ? "your income, in-state" : "in-state average", caveat: "in-state price" };
-  }
-  if (personal) return { text: "for your income" };
-  return { text: "average family", caveat: student?.income ? "average price" : undefined };
-}
 
 /** The small line under a price: how far it is from the budget when there is one, or its basis. */
 function priceNote(school: SchoolCard, student: StudentProfile | null): string[] {
@@ -43,7 +26,7 @@ function priceNote(school: SchoolCard, student: StudentProfile | null): string[]
 /** The major's own pay when one is chosen, or what all graduates earn. */
 function pay({ major, median_earnings }: SchoolCard, majorChosen: boolean) {
   if (!majorChosen) return money(median_earnings);
-  return major && !major.offered ? "Not offered" : money(major?.earnings);
+  return major && !major.offered ? "None reported" : money(major?.earnings);
 }
 
 const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1fr)_9.5rem_7.75rem_4.5rem_6.5rem_6rem] lg:gap-x-5";
@@ -109,7 +92,7 @@ function Row({ school, note, payText, payLabel, ranked }: { school: SchoolCard; 
     `${school.city}, ${school.state}`, CONTROL_LABEL[school.control].replace(" nonprofit", ""),
     school.distance_miles !== null && `${miles(school.distance_miles)} away`,
   ].filter(Boolean).join(" · ");
-  const quiet = (text: string) => cn(text === UNKNOWN || text === "Not offered" ? "text-sm text-ink-soft" : "font-display text-lg font-bold leading-6");
+  const quiet = (text: string) => cn(text === UNKNOWN || text === "None reported" ? "text-sm text-ink-soft" : "font-display text-lg font-bold leading-6");
   return (
     <li data-row={school.school_id} className={cn("relative border-b border-rule bg-paper py-4", COLUMNS, ranked && WITH_FIT)}>
       <div className="min-w-0 pr-24 lg:pr-0">

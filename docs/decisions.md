@@ -39,10 +39,12 @@ schools discount non-resident tuition, which federal data does not capture.
 ## D3. Reach, target, likely, from published ranges only
 
 Bands come from the admit rate, adjusted by where a student's SAT or ACT falls in the school's
-middle-50% range. A school admitting under 15% is a reach for everyone, whatever the scores. We
-do not ask for GPA, because no public dataset reports admitted students' GPAs, so an answer would
-only look like it was used. We do not show a percentage chance, because the data cannot support
-one.
+middle-50% range. Being wrong costs a student more in one direction than the other, so the edges
+are fixed: a school admitting under 15% is a reach for everyone, one admitting under 40% is never
+called likely, and one admitting 80% or more is never called a reach. At a test-optional school a
+low score moves the band one step at most, because the student can leave it out. We do not ask
+for GPA, because no public dataset reports admitted students' GPAs, so an answer would only look
+like it was used. We do not show a percentage chance, because the data cannot support one.
 
 ## D4. Majors a student recognizes
 
@@ -65,7 +67,13 @@ There were three overlapping endpoints: filters, ranking, and "semantic" text se
 now one `POST /search`. A phrase such as "nursing in Ohio under 20k" is parsed by a
 deterministic grammar into ordinary filters the student can see and remove. Full-text search
 matched words but could not understand "under 20k", "small", or "near me". The comparison is
-measured in `data/evaluation/`.
+measured in `data/evaluation/`, and it is not a clear win; the visible, removable reading is why it
+ships. Words it cannot use are named on the page. "Not in Texas" is one of them: reading a negation
+as its opposite was the worst bug found in review, and saying so beats guessing.
+
+A visitor who has answered nothing sees the same ranking run on price, graduation, and pay, labeled
+"best overall value". Sorting by size led with online universities, and by graduation rate with
+schools of 200 students.
 
 ## D7. Similar schools by measured features
 

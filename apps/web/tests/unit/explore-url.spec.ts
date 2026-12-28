@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { chipsFor, readUrl, withFilters, writeUrl } from "@/components/explore/filters";
+import { exploreHref } from "@/lib/utils";
 import { answersFor, mergeAnswers, stateOfZip3 } from "@/components/start/student";
 
 const read = (query: string) => readUrl(new URLSearchParams(query));
@@ -31,8 +32,8 @@ test("each chip takes off exactly its own filter", () => {
   const filters = withFilters({}, { states: ["OH", "MI"], near: "Boston, MA", near_miles: 25, max_cost: 0 });
   const chips = chipsFor(filters, (slug) => slug);
   expect(chips.map((chip) => chip.label)).toEqual(["Ohio", "Michigan", "Within 25 miles of Boston, MA", "Under $0 a year"]);
-  expect(chips[0].without.states).toEqual(["MI"]);
-  expect(chips[2].without).toEqual({ states: ["OH", "MI"], max_cost: 0 });
+  expect(withFilters(filters, chips[0].off).states).toEqual(["MI"]);
+  expect(withFilters(filters, chips[2].off)).toEqual({ states: ["OH", "MI"], max_cost: 0 });
 });
 
 test("a skipped answer is a missing key, and clearing the last one leaves nothing", () => {
@@ -47,4 +48,14 @@ test("a ZIP prefix names its state, including the ones that break the pattern", 
   const known = { "432": "OH", "005": "NY", "055": "MA", "201": "VA", "205": "DC", "398": "GA", "733": "TX", "885": "TX", "967": "HI", "969": "GU" };
   for (const [zip3, state] of Object.entries(known)) expect(stateOfZip3(zip3), zip3).toBe(state);
   for (const zip3 of ["000", "340", "965"]) expect(stateOfZip3(zip3), zip3).toBeNull();
+});
+
+test("a phrase about the student stays out of the address, and a price does not", () => {
+  for (const phrase of ["nursing 1200 sat", "ACT 28 texas", "3.8 GPA", "family income 40k", "we make 60k", "my mom earns 50,000", "scored 1350"]) {
+    expect(exploreHref(phrase), phrase).toMatch(/^\/explore#q=/);
+  }
+  for (const phrase of ["nursing in Ohio under 20k", "test optional, no SAT", "highest income after graduating", "Pacific Lutheran", "top 50 in Massachusetts"]) {
+    expect(exploreHref(phrase), phrase).toMatch(/^\/explore\?q=/);
+  }
+  expect(exploreHref("sat 1200 & art #1")).toBe("/explore#q=sat%201200%20%26%20art%20%231");
 });

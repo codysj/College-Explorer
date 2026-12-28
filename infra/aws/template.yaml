@@ -46,7 +46,9 @@ Resources:
     Properties:
       PackageType: Image
       Architectures: [x86_64]
-      MemorySize: 512
+      # Lambda gives CPU in proportion to memory, and 1769 MB is one full vCPU. The corpus needs
+      # about 115 MB; ranking and the cold start are what need the processor.
+      MemorySize: 1769
       Timeout: 15
       ReservedConcurrentExecutions: !If [CapConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       # ponytail: secrets are plain function environment variables (encrypted at rest, readable by

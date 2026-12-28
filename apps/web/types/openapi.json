@@ -639,11 +639,31 @@
         "title": "Insight",
         "type": "object"
       },
+      "InterpretRequest": {
+        "additionalProperties": false,
+        "description": "In a body and never an address: people type their scores and income into the search box.",
+        "properties": {
+          "q": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "title": "InterpretRequest",
+        "type": "object"
+      },
       "InterpretResponse": {
         "description": "A typed phrase turned into ordinary, removable filters.",
         "properties": {
           "filters": {
             "$ref": "#/components/schemas/SearchFilters"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/InterpretedProfile"
           },
           "query": {
             "title": "Query",
@@ -681,9 +701,57 @@
         "required": [
           "query",
           "filters",
+          "profile",
           "terms"
         ],
         "title": "InterpretResponse",
+        "type": "object"
+      },
+      "InterpretedProfile": {
+        "description": "What the phrase says about the student. Never applied here: offer to save it.",
+        "properties": {
+          "act": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act"
+          },
+          "income": {
+            "anyOf": [
+              {
+                "enum": [
+                  "0-30k",
+                  "30-48k",
+                  "48-75k",
+                  "75-110k",
+                  "110k+"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
+          },
+          "sat": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sat"
+          }
+        },
+        "title": "InterpretedProfile",
         "type": "object"
       },
       "InterpretedTerm": {
@@ -2924,21 +2992,18 @@
       }
     },
     "/search/interpret": {
-      "get": {
-        "operationId": "interpret_query_search_interpret_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "required": true,
-            "schema": {
-              "maxLength": 200,
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
+      "post": {
+        "operationId": "interpret_query_search_interpret_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterpretRequest"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

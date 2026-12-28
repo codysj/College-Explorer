@@ -9,13 +9,12 @@ import { BandBadge } from "@/components/ui/data";
 import { FitMark } from "@/components/ui/fit-mark";
 import { IconButton, LinkButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/states";
-import { BAND_LABEL, count, money, percent, schoolHref } from "@/lib/format";
+import { BAND_LABEL, count, money, percent, priceBasis, schoolHref } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useWorkspaceValue } from "@/lib/workspace";
 import type { Band, MapPoint, SearchResponse, StudentProfile } from "@/types/api";
 
 import { useSearch } from "./hooks";
-import { priceBasis } from "./results";
 import { LAND, MAP_HEIGHT, MAP_WIDTH, STATE_BORDERS } from "./us-outline";
 
 const project = geoAlbersUsa().scale(1300).translate([487.5, 305]);

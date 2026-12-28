@@ -101,7 +101,13 @@ class Major:
     family: str
     cip4: tuple[str, ...]
     synonyms: tuple[str, ...]
-    # Any program in the same broad field counts: "engineering" means all of them.
+    # Codes (or their first digits) some schools report this major under instead: Princeton's biology is
+    # "Ecology" and "Molecular Biology". They count only when a school has none of the codes above.
+    also: tuple[str, ...] = ()
+    # Broader codes that may or may not contain it. Berkeley reports its whole business school as one
+    # degree, so its silence about finance is neither a yes nor a no.
+    general: tuple[str, ...] = ()
+    # Every code counts equally: "engineering" and "business" mean all of them.
     umbrella: bool = False
 
     @property
@@ -111,6 +117,7 @@ class Major:
 
     @property
     def field(self) -> tuple[str, str]:
+        """Where the major usually belongs. A school that teaches it may file it elsewhere: see MajorResult."""
         return FIELDS[self.cip4[0][:2]]
 
 
@@ -121,6 +128,9 @@ class MajorResult:
     earnings: int | None
     earnings_national: int | None
     debt: int | None
+    # (program_mix key, name) of the broad field this school files it under, which varies: cybersecurity
+    # is computing at one school and criminal justice at the next.
+    field: tuple[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +324,8 @@ def load_majors(path: Path = REFERENCE_DIR / "majors.json") -> dict[str, Major]:
             family=entry["family"],
             cip4=tuple(entry["cip4"]),
             synonyms=tuple(entry["synonyms"]),
+            also=tuple(entry.get("also", ())),
+            general=tuple(entry.get("general", ())),
             umbrella=entry.get("umbrella", False),
         )
         for entry in entries
@@ -435,14 +447,15 @@ def _major_results(programs: list[Program], majors: Mapping[str, Major]) -> dict
         # A major can span several federal codes, listed most typical first. The first with published
         # earnings speaks for the major: a median cannot be averaged across programs without counts.
         if major.umbrella:
-            matches = [p for p in programs if p.cip4[:2] == major.cip4[0][:2]]
+            matches = [p for p in programs if p.cip4.startswith(major.cip4 + major.also)]
             published = [p for p in matches if p.earnings is not None]
             matches = published[len(published) // 2 :] + matches  # The middle earner stands for the field.
         else:
             matches = [at_school[cip4] for cip4 in major.cip4 if cip4 in at_school]
+            matches = matches or [at_school[cip4] for cip4 in major.also if cip4 in at_school]
         if matches:
             best = next((p for p in matches if p.earnings is not None), matches[0])
-            results[slug] = MajorResult(best.earnings, best.earnings_national, best.debt)
+            results[slug] = MajorResult(best.earnings, best.earnings_national, best.debt, FIELDS[best.cip4[:2]])
     return results
 
 

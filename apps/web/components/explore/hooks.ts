@@ -5,7 +5,6 @@ import type { SearchRequest, SearchResponse } from "@/types/api";
 
 /** Long enough to fold a drag of a slider into one request, too short to notice. */
 const SETTLE_MS = 80;
-const TIMEOUT_MS = 10_000;
 
 type Settled = { key: string; data?: SearchResponse; error?: unknown };
 
@@ -23,8 +22,7 @@ export function useSearch(body: SearchRequest | null) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(TIMEOUT_MS)]);
-        const data = await searchSchools(JSON.parse(key) as SearchRequest, { signal });
+        const data = await searchSchools(JSON.parse(key) as SearchRequest, { signal: controller.signal });
         if (!controller.signal.aborted) setSettled({ key, data });
       } catch (error) {
         if (!controller.signal.aborted) setSettled((last) => ({ key, data: last.data, error }));

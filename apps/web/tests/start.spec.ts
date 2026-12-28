@@ -111,3 +111,36 @@ test("a link cannot use the questions to send someone elsewhere", async ({ page 
   await press(page, "See my colleges");
   await expect(page).toHaveURL("/explore");
 });
+
+// 640 by 360 is a laptop at 200% zoom. The other is a small phone with the browser's own bars showing.
+for (const [width, height] of [[640, 360], [375, 553]]) {
+  test(`nothing covers the question being answered at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const [step, heading] of [["major", "What might you study?"], ["money", "What could your family pay?"], ["campus", "What kind of place suits you?"]]) {
+      await page.goto(`/start?step=${step}`);
+      await title(page, heading);
+      // Tab reaches a radio group once, so arrow through its options. Anywhere else an arrow scrolls the page.
+      await page.getByRole("heading", { level: 1 }).focus();
+      let checked = 0;
+      for (let press = 0; press < 24; press++) {
+        const inRadios = await page.evaluate(() => document.activeElement!.matches("[type=radio]"));
+        await page.keyboard.press(inRadios && press % 4 ? "ArrowDown" : "Tab");
+        const covered = await page.evaluate(() => {
+          const focused = document.activeElement as HTMLElement;
+          if (!focused.closest("form") || focused.matches("[type=submit]")) return null;
+          const spot = focused.closest("label") ?? focused;
+          const { left, right, top, bottom } = spot.getBoundingClientRect();
+          const at = (y: number) => {
+            const front = document.elementFromPoint((left + right) / 2, y);
+            return front !== null && (spot.contains(front) || front.contains(spot));
+          };
+          return at(top + 4) && at(bottom - 4) ? "" : `${spot.textContent || focused.getAttribute("name")} at ${top} to ${bottom}`;
+        });
+        if (covered === null) continue;
+        checked++;
+        expect(covered, step).toBe("");
+      }
+      expect(checked, step).toBeGreaterThan(5);
+    }
+  });
+}

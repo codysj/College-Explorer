@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const OHIO_NURSE = {
   major: "nursing", home_state: "OH", home_zip3: "432", income: "48-75k", max_annual_cost: 20_000, act: 26,
@@ -175,4 +175,144 @@ test("when the server cannot be reached, it says so and recovers", async ({ page
   await page.unroute("**/search");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(rows(page)).toHaveCount(20);
+});
+
+const price = (scope: Page | Locator) => scope.getByRole("textbox", { name: "Most you’d pay a year" });
+
+test("a typed price is kept however quickly its menu closes", async ({ page }) => {
+  await page.goto("/explore?states=OH");
+  await expect(total(page)).toBeVisible();
+  const menu = page.getByRole("group", { name: "Filters" }).getByRole("button", { name: "Price" });
+
+  await menu.click();
+  await price(page).fill("20000");
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(page).toHaveURL("/explore?states=OH&max_cost=20000");
+
+  await menu.click();
+  await price(page).fill("15000");
+  await page.keyboard.press("Escape");
+  await expect(price(page)).toHaveCount(0);
+  await expect(page).toHaveURL("/explore?states=OH&max_cost=15000");
+  await expect(remove(page, "Under $15,000 a year")).toBeVisible();
+});
+
+test("on a phone, a typed price and the filter tapped right after it both stay", async ({ page }) => {
+  const on = () => Object.fromEntries(new URL(page.url()).searchParams);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/explore");
+  await expect(total(page)).toBeVisible();
+  await page.getByRole("button", { name: "Filters" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  // A tap that takes the keyboard away arrives in the same instant as the blur, before anything redraws.
+  await price(sheet).fill("20000");
+  await price(sheet).evaluate((input: HTMLInputElement, other) => {
+    input.blur();
+    (other as HTMLInputElement).click();
+  }, await sheet.getByRole("checkbox", { name: "Midwest" }).elementHandle());
+  await expect.poll(on).toEqual({ regions: "Midwest", max_cost: "20000" });
+
+  // And one that leaves the keyboard up lands before the price does.
+  await price(sheet).fill("30000");
+  await sheet.getByRole("checkbox", { name: "Rural" }).evaluate((input: HTMLInputElement) => input.click());
+  await expect.poll(on).toEqual({ regions: "Midwest", max_cost: "30000", settings: "rural" });
+
+  await price(sheet).fill("25000");
+  await sheet.getByRole("button", { name: /^Show/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(on).toEqual({ regions: "Midwest", max_cost: "25000", settings: "rural" });
+});
+
+test("it works on Safari 16, which has neither AbortSignal.any nor popovers", async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (AbortSignal as Partial<typeof AbortSignal>).any;
+    delete (HTMLElement.prototype as Partial<HTMLElement>).popover;
+  });
+  await page.goto("/explore");
+  await expect(rows(page)).toHaveCount(20);
+  // The menus cannot open there, so a wide screen gets the sheet that phones use.
+  await expect(page.getByRole("group", { name: "Filters" })).toBeHidden();
+  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("checkbox", { name: "Midwest" }).check();
+  await expect(page).toHaveURL("/explore?regions=Midwest");
+});
+
+test("a phrase with a score or an income never becomes an address, here or on the way here", async ({ page }) => {
+  // Everything a server or its log could see outside a request body, plus every address the tab was at.
+  const seen: string[] = [];
+  page.on("request", async (request) => { seen.push(request.url(), JSON.stringify(await request.allHeaders().catch(() => ({})))); });
+  page.on("framenavigated", (frame) => { seen.push(frame.url().split("#")[0]); });
+  const personal = /1200|40k|40000|income/i;
+  const phrase = "nursing 1200 sat family income 40k";
+
+  await page.goto("/");
+  await page.getByRole("main").getByRole("combobox").pressSequentially(phrase);
+  await page.keyboard.press("Enter");
+  await expect(remove(page, "Nursing")).toBeVisible();
+  await expect(page).toHaveURL("/explore?major=nursing");
+  await expect(box(page)).toHaveValue(phrase);
+  await expect(rows(page)).toHaveCount(20);
+
+  // Typed on Explore itself, it is a new step, and Back returns to the one before.
+  await box(page).fill("ohio act 28");
+  await box(page).press("Enter");
+  await expect(page).toHaveURL("/explore?states=OH");
+  await expect(rows(page).first()).toContainText(", OH");
+  await page.goBack();
+  await expect(page).toHaveURL("/explore?major=nursing");
+  await expect(remove(page, "Nursing")).toBeVisible();
+  await expect(remove(page, "Ohio")).toHaveCount(0);
+
+  await page.reload();
+  await expect(rows(page)).toHaveCount(20);
+  expect(seen.length).toBeGreaterThan(10);
+  expect(seen.filter((text) => personal.test(text) || /act(\+|%20| )28/.test(text))).toEqual([]);
+});
+
+test("a link that already holds a score is cleaned, and its filters stay editable", async ({ page }) => {
+  await page.goto("/explore?q=nursing+in+ohio+sat+1200");
+  await expect(page).toHaveURL("/explore?major=nursing&states=OH");
+  await remove(page, "Ohio").click();
+  await expect(page).toHaveURL("/explore?major=nursing");
+  await expect(remove(page, "Ohio")).toHaveCount(0);
+  await expect(box(page)).toHaveValue("");
+});
+
+test("a score in a phrase can be added to the answers, and taken back", async ({ page }) => {
+  await page.goto("/explore");
+  await box(page).fill("nursing 1200 sat family income 40k gpa 3.8");
+  await box(page).press("Enter");
+  const use = page.getByRole("button", { name: "Use SAT 1200 and income $30,000 to $48,000 in my answers" });
+  await expect(page.getByText("We didn’t use: gpa 3.8")).toBeVisible();
+  await expect(page.getByText("We didn’t use")).not.toContainText("1200");
+  const student = () => page.evaluate(() => JSON.parse(localStorage.getItem("college-explorer") ?? "{}").student ?? null);
+  expect(await student()).toBeNull();
+
+  await use.click();
+  await expect(use).toHaveCount(0);
+  await expect(total(page)).toBeFocused();
+  expect(await student()).toEqual({ sat: 1200, income: "30-48k" });
+  await expect(rows(page).first().getByRole("img", { name: /^Fit \d+ out of 100/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(use).toBeVisible();
+  expect(await student()).toBeNull();
+});
+
+test("adding to Compare says so, and can be undone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/explore");
+  const compare = rows(page).first().getByRole("button", { name: /^Compare/ });
+  const chosen = () => page.evaluate(() => JSON.parse(localStorage.getItem("college-explorer") ?? "{}").compare?.length ?? 0);
+  await compare.click();
+  await expect(page.getByText("Added to Compare")).toBeVisible();
+  await expect(compare).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(compare).toHaveAttribute("aria-pressed", "false");
+  expect(await chosen()).toBe(0);
+
+  await compare.click();
+  await compare.click();
+  await expect(page.getByText("Removed from Compare")).toBeVisible();
+  expect(await chosen()).toBe(0);
 });

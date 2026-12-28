@@ -1,5 +1,7 @@
 """Phrases to filters (docs/decisions.md D6). One table: what is typed, and the filters it becomes."""
 
+import time
+
 import pytest
 
 from schemas.search import SearchRequest
@@ -71,6 +73,52 @@ PHRASES = {
     # Longest major wins
     "computer engineering": {"major": "computer-engineering"},
     "tech-focused school in Georgia": {"major": "computer-science", "states": ["GA"]},
+    # "Not" is never read as its opposite. What is set aside ends where the next wish starts
+    "not in Texas": {},
+    "nursing not in Texas under 20k": {"major": "nursing", "max_cost": 20_000},
+    "nursing but not in texas": {"major": "nursing"},
+    "not in texas, oklahoma, or arkansas": {},
+    "not in western washington": {},
+    "outside of california": {},
+    "not near Boston": {},
+    "anywhere but Boston College": {},
+    "not georgia tech": {},
+    "anything except engineering": {},
+    "undecided, not nursing or biology": {},
+    "not hbcu": {},
+    "private, not religious, nursing": {"controls": ["private"], "major": "nursing"},
+    "not a religious school in Ohio": {"states": ["OH"]},
+    "not competitive": {"min_admission_rate": 0.6},
+    "not too selective": {"min_admission_rate": 0.6},
+    "not hard to get into": {"min_admission_rate": 0.6},
+    "not too far from boston": {"near": "Boston, MA"},
+    "not far from home": {"max_distance_miles": 100},
+    "test scores not required": {"test_optional": True},
+    # Numbers that are not the most a student can pay
+    "admits under 25%": {"max_admission_rate": 0.25},
+    "graduation rate below 40%": {},
+    "below 40% graduation rate": {},
+    "under 25%": {},
+    "at least 30k": {},
+    "over 20k": {},
+    "20k or more": {},
+    "SAT under 1100": {},
+    "ACT below 20": {},
+    "income under 40k": {},
+    "nursing, family income of 60k": {"major": "nursing"},
+    "income between 40k and 50k": {},
+    "income 40k and 20k budget": {"max_cost": 20_000},
+    "salary over 70k": {},
+    "salary between 50k and 70k": {},
+    "over 10k students": {},
+    "class size under 20": {},
+    "under 3 hours from boston": {},
+    # and numbers that are
+    "under 10k per semester": {"max_cost": 20_000},
+    "under $900 a month": {"max_cost": 10_800},
+    "between 10k and 20k": {"max_cost": 20_000},
+    "under 20k and 4 year": {"max_cost": 20_000},
+    "we can pay up to 20k": {"max_cost": 20_000},
     # Nothing to filter on
     "undecided": {},
     "colleges with 1200 sat": {},
@@ -109,6 +157,37 @@ def test_cheap_means_the_cheapest_third_today(corpus: Corpus) -> None:
 
 
 @pytest.mark.parametrize(
+    ("phrase", "profile"),
+    [
+        ("nursing 1200 sat family income 40k", {"sat": 1200, "income": "30-48k"}),
+        ("my sat score is 1,150 and act is 24", {"sat": 1150, "act": 24}),
+        ("we make $2,000 a month", {"income": "0-30k"}),
+        ("income 48,000", {"income": "30-48k"}), ("income 48,001", {"income": "48-75k"}), ("200k household income", {"income": "110k+"}),
+        # A limit or a range is about colleges, and an impossible score is a typo
+        ("sat under 1100", {}), ("sat 1200-1300", {}), ("income under 40k", {}), ("income between 40k and 50k", {}),
+        ("sat 2400", {}), ("act 40", {}), ("3.5 gpa", {}), ("under 20k", {}),
+    ],
+)
+def test_what_a_phrase_says_about_the_student_is_handed_back(corpus: Corpus, phrase: str, profile: dict) -> None:
+    result = interpret(corpus, phrase)
+    assert result.profile.model_dump(exclude_none=True) == profile
+
+
+def test_a_no_is_said_to_be_unused(corpus: Corpus) -> None:
+    terms = interpret(corpus, "nursing not in Texas or Oklahoma under 20k").terms
+    assert [(t.text, t.label) for t in terms][1] == (
+        "not in Texas or Oklahoma", "Not used: we can filter for something, but not against it",
+    )
+
+
+@pytest.mark.parametrize("unit", ["max of ", "budget of ", "income of max of ", "not in ", "or ", "1,", "ab,", "st "])
+def test_a_hostile_phrase_cannot_hold_the_server(corpus: Corpus, unit: str) -> None:
+    started = time.perf_counter()
+    interpret(corpus, ("sat " + unit * 200)[:200])
+    assert time.perf_counter() - started < 1
+
+
+@pytest.mark.parametrize(
     "phrase",
     ["hogwarts", "nursing or biology", "near boston or near chicago", "division iii schools", "private, not religious", "1200 sat nursing", "in-state tuition in Ohio"],
 )
@@ -116,7 +195,7 @@ def test_words_that_changed_nothing_are_reported(corpus: Corpus, phrase: str) ->
     assert any(term.label.startswith(NOT_USED) for term in interpret(corpus, phrase).terms)
 
 
-@pytest.mark.parametrize("phrase", [*PHRASES, "İstanbul nursing", "😀 nursing in Ohio", "a" * 200, "((((", "under under 20k 20k", "\0"])
+@pytest.mark.parametrize("phrase", [*PHRASES, "İstanbul nursing", "😀 nursing in Ohio", "a" * 200, "((((", "under under 20k 20k", "\0", "st " * 66, "not " * 50])
 def test_terms_quote_the_query_in_order_and_filters_are_searchable(corpus: Corpus, phrase: str) -> None:
     result = interpret(corpus, phrase)
     position = 0

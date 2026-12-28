@@ -34,6 +34,8 @@ MISSIONS = frozenset({"hbcu", "tribal", "womens"})
 # Past this nobody would call two schools alike, so a short list is better than a padded one.
 MAX_DISTANCE = 1.25
 CLOSE = 0.35
+# Spread is wide among colleges that admit nearly everyone, so "as hard to get into" also needs a plain limit.
+CLOSE_ADMIT_POINTS = 0.10
 # What a variant already says, so the similarity reasons do not repeat it.
 VARIANT_FEATURE = {"cheaper": "price", "easier_to_get_into": "selectivity", "higher_graduation": "graduation"}
 
@@ -144,8 +146,11 @@ def explain(base: School, other: School, variant: SimilarVariant, parts: list[tu
     elif variant == "higher_graduation":
         reasons.append(f"{percent(other.graduation_rate)} graduate, against {percent(base.graduation_rate)}")
 
-    comparable = sorted((diff, name) for name, diff, _ in parts if name != VARIANT_FEATURE.get(variant))
-    names = [name for diff, name in comparable if diff <= CLOSE] or [comparable[0][1]]
+    names = [
+        name for _, name in sorted((diff, name) for name, diff, _ in parts if diff <= CLOSE)
+        if name != VARIANT_FEATURE.get(variant)
+        and not (name == "selectivity" and abs(base.admits - other.admits) > CLOSE_ADMIT_POINTS)
+    ]
     # Setting and control say little alone, so they share one sentence and only when both match.
     if "setting" in names and "control" in names:
         names[names.index("setting")] = "kind"

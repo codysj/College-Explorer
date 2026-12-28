@@ -122,7 +122,8 @@ function Step({ step, back, student, meta, majorLabel }: {
         {index === 0 && !returnTo && (
           <p className="mt-2 text-ink-soft">Six short groups, about two minutes. Skip anything you like: it is left out of your score, not guessed.</p>
         )}
-        <div className="mt-6 space-y-7">
+        {/* Room under whatever has focus, so the bar that stays at the bottom never covers it. */}
+        <div className="mt-6 space-y-7 max-md:[@media(min-height:500px)]:[&_:is(a,button,input,select)]:scroll-mb-28">
           {step === "major" && <MajorStep majors={meta?.majors ?? []} student={student} />}
           {step === "home" && <HomeStep student={student} />}
           {step === "money" && <MoneyStep student={student} />}
@@ -131,7 +132,7 @@ function Step({ step, back, student, meta, majorLabel }: {
           {step === "priorities" && <PrioritiesStep student={student} hrefFor={hrefFor} />}
         </div>
 
-        <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-8 border-t border-rule bg-paper px-4 py-3 sm:-mx-6 sm:px-6 md:static md:mx-0 md:px-0 md:py-5">
+        <div className="z-20 -mx-4 mt-8 border-t border-rule bg-paper px-4 py-3 max-md:[@media(min-height:500px)]:sticky max-md:[@media(min-height:500px)]:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 md:mx-0 md:px-0 md:py-5">
           <p role="status" className="mb-2.5 min-h-5 text-sm md:mb-4">{live}</p>
           <div className="flex gap-3">
             {index > 0 && !returnTo && (

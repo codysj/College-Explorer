@@ -11,7 +11,7 @@ cd apps/web && npm run generate:api-types
 | Endpoint | Purpose | Cached |
 | --- | --- | --- |
 | `POST /search` | Filter, personalize, rank, page | no |
-| `GET /search/interpret?q=` | Turn a phrase into filters | no |
+| `POST /search/interpret` | Turn a phrase into filters | no |
 | `GET /schools/suggest?q=&limit=` | Typeahead by name or nickname | 1 hour |
 | `GET /schools/{id}` | Everything published about one school | 1 hour |
 | `GET /schools/{id}/similar?variant=&limit=` | Comparable schools | 1 hour |
@@ -72,22 +72,33 @@ How scores work is in [scoring-methodology.md](scoring-methodology.md).
 
 ## Interpret
 
-`GET /search/interpret?q=small liberal arts near boston with good vibes`
+A POST, because students type scores and incomes here, and those never go in an address. `q` is 1 to
+200 characters.
+
+```json
+{"q": "small liberal arts near boston with good vibes, 1200 sat"}
+```
 
 ```json
 {
   "filters": {"sizes": ["small"], "controls": ["private"], "near": "Boston, MA", "near_miles": 25},
   "sort": null,
+  "profile": {"sat": 1200, "act": null, "income": null},
   "terms": [
     {"text": "small liberal arts", "label": "Small private colleges, the closest match to “liberal arts college”"},
     {"text": "near boston", "label": "Within 25 miles of Boston, MA"},
-    {"text": "vibes", "label": "Not used: we did not understand this"}
+    {"text": "vibes", "label": "Not used: we did not understand this"},
+    {"text": "1200 sat", "label": "Not used: grades and scores belong in your profile"}
   ]
 }
 ```
 
 `filters` can be sent to `/search` as it is (defaults are omitted above). `terms` follow the order of the
-phrase. **A label starting with `Not used` means the words changed nothing**, and says why.
+phrase. **A label starting with `Not used` means the words changed nothing**, and says why. That includes
+anything after a "not": there is no filter against something, so "not in Texas" is never read as Texas.
+
+`profile` is what the phrase says about the student: an exact score, or an income as a bracket. It has
+the names and values of `student` in `/search`, and nothing here uses it, so offer to save it.
 
 ## Similar
 
@@ -132,7 +143,7 @@ Every error has one shape:
 | 413 | `http_413` | Body over 100 KB, or a synced list over 64 KB |
 | 422 | `validation_error` | A field is wrong or unknown. The message starts with its name |
 | 422 | `http_422` | `near` names a city with no college |
-| 429 | `http_429` | More than 60 requests a minute to sync or analytics. See `Retry-After` |
+| 429 | `http_429` | More than 300 requests a minute to sync or analytics, or 30 a minute to start a list (`POST /workspace`). A classroom shares one address. See `Retry-After` |
 | 500 | `internal_server_error` | A bug. Quote `X-Request-ID` |
 | 503 | `http_503` | The database is unreachable (search and profiles keep working from memory), or the usage summary has no token configured |
 

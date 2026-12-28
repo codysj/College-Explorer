@@ -29,7 +29,7 @@ export const TASKS = ["essays", "recommendations", "transcript", "test_scores", 
 export type TaskKey = (typeof TASKS)[number];
 export const TASK_LABEL: Record<TaskKey, string> = {
   essays: "Essays", recommendations: "Recommendations", transcript: "Transcript",
-  test_scores: "Test scores", aid_forms: "Aid forms", fee: "Fee or waiver",
+  test_scores: "Test scores", aid_forms: "FAFSA and aid forms", fee: "Fee or waiver",
 };
 
 export const OFFER_FIELDS = [
@@ -279,6 +279,9 @@ export const useWorkspace = () => useSyncExternalStore(subscribe, read, () => EM
 /** A stable part of the workspace, such as `(ws) => ws.student` or `(ws) => isListed(ws, id)`. */
 export const useWorkspaceValue = <T>(select: (ws: Workspace) => T): T =>
   useSyncExternalStore(subscribe, () => select(read()), () => select(EMPTY_WORKSPACE));
+
+/** True once saving has failed: what is on screen will be gone when the tab closes. */
+export const useStorageFailed = () => useSyncExternalStore(subscribe, () => memoryOnly, () => false);
 
 /** False on the server and the first render, so a page can show a skeleton and not a false "empty". */
 export const useHydrated = () => useSyncExternalStore(subscribe, () => true, () => false);

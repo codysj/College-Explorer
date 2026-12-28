@@ -61,10 +61,47 @@ test("two letters become a true-cost comparison that survives a reload", async (
   await expect(page.getByRole("button", { name: "Print the comparison" })).toBeHidden();
 });
 
+test("money can be typed the way a letter prints it", async ({ page }) => {
+  await seed(page);
+  await page.goto("/offers");
+  const letter = page.getByRole("group", { name: /Letter from Kent State/ });
+  const cost = letter.getByRole("textbox", { name: "Cost of attendance, one year" });
+  await cost.pressSequentially("$32,345.00 ");
+  await page.keyboard.press("Tab");
+  await expect(cost).toHaveValue("32,345");
+  // Coming back with Tab selects the amount, so typing replaces it.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.type("28000");
+  await page.keyboard.press("Tab");
+  await expect(cost).toHaveValue("28,000");
+});
+
 test("a blank cost uses the published figure and says so", async ({ page }) => {
   await seed(page);
   await page.goto("/offers");
   const letter = page.getByRole("group", { name: /Ohio State/ });
   await expect(letter).toContainText("Not from your letter. We are using $");
   await expect(letter.getByRole("textbox", { name: "Cost of attendance, one year" })).toHaveValue("");
+});
+
+test("an interest rate that makes no sense is refused, and the rate in use is the one printed", async ({ page }) => {
+  await seed(page);
+  await page.goto("/offers");
+  await fill(page, /Letter from Kent State/, { "Cost of attendance, one year": "30000", "Federal student loans": "5500" });
+  const rate = page.getByRole("textbox", { name: "Student loan interest, a year" });
+  for (const bad of ["45", "6,5", "abc"]) {
+    await rate.fill(bad);
+    await expect(rate).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByRole("main")).toContainText("Interest of 6.52% and cost growth of 3% a year");
+  }
+  await rate.fill("5");
+  await expect(rate).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("main")).toContainText("Interest of 5% and");
+});
+
+test("the grants line says to leave loans and work-study out", async ({ page }) => {
+  await seed(page);
+  await page.goto("/offers");
+  const grants = page.getByRole("group", { name: /Letter from Kent State/ }).getByRole("textbox", { name: "Grants and scholarships" });
+  await expect(grants).toHaveAccessibleDescription(/Leave out loans and work-study/);
 });

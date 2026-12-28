@@ -182,3 +182,80 @@ test("two devices stay in step, survive a conflict, and stop when the copy is de
   await expect(other.getByRole("dialog").getByRole("alert")).toContainText("No list matches that code");
   await context.close();
 });
+
+async function turnOnSync(page: Page) {
+  await page.getByRole("button", { name: "Use on another device" }).click();
+  await page.getByRole("button", { name: "Turn on sync and get a code" }).click();
+  const code = (await page.getByLabel("Your sync code").textContent())!;
+  await page.getByRole("button", { name: "Close" }).click();
+  return code;
+}
+
+test("an open device picks up another device's change without being clicked", async ({ page, browser }) => {
+  await page.clock.install();
+  await seed(page, [item(HARVARD, "Harvard University")]);
+  const code = await turnOnSync(page);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await other.goto("/list");
+  await other.getByRole("button", { name: "Use on another device" }).click();
+  await other.getByLabel("Already have a code? Enter it").fill(code);
+  await other.getByRole("button", { name: "Use this code" }).click();
+  await row(other, /Harvard/).getByLabel("Status").selectOption("submitted");
+  await expect(other.getByRole("status", { name: "Sync status" })).toHaveText("Saved");
+
+  await page.clock.fastForward("00:31");
+  await expect(row(page, /Harvard/).getByLabel("Status")).toHaveValue("submitted");
+  await context.close();
+});
+
+test("erasing while an upload is in flight leaves nothing behind", async ({ page }) => {
+  await seed(page, [item(HARVARD, "Harvard University")]);
+  await turnOnSync(page);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/workspace", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  const upload = page.waitForRequest((request) => request.method() === "PUT");
+  await open(page, /Harvard/);
+  await row(page, /Harvard/).getByLabel("Notes").fill("private");
+  await upload;
+
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await page.getByRole("button", { name: "Erase everything on this device" }).click();
+  await page.getByRole("button", { name: "Yes, erase it" }).click();
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT");
+  release();
+  await (await saved).finished();
+  // Give the page its turn to handle the answer before looking.
+  await page.evaluate(() => navigator.locks.request("college-explorer-sync-base", () => {}));
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/private|166027/);
+});
+
+test("a browser that cannot save says so, and the aid checklist explains itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("blocked", "QuotaExceededError");
+    };
+  });
+  await page.goto("/list");
+  await add(page, "kent state", /Kent State/);
+  const warning = page.getByRole("alert").filter({ hasText: "isn’t saving your list" });
+  await expect(warning).toBeVisible();
+  await expect(page.getByText("Saved in this browser as you type.")).toHaveCount(0);
+
+  await open(page, /Kent State/);
+  const kent = row(page, /Kent State/);
+  await expect(kent.getByRole("checkbox", { name: "FAFSA and aid forms" })).toBeVisible();
+  await expect(kent.getByRole("link", { name: "Start the FAFSA" })).toHaveAttribute("href", "https://studentaid.gov/h/apply-for-aid/fafsa");
+  await kent.getByRole("button", { name: "CSS Profile" }).click();
+  await expect(page.getByRole("note").filter({ hasText: "CSS Profile" })).toBeVisible();
+
+  // Moving around inside the app keeps what is in memory, and Offers warns too.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Offers" }).click();
+  await expect(warning).toBeVisible();
+});

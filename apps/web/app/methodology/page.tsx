@@ -22,7 +22,7 @@ export const metadata: Metadata = {
  * The version of the scoring rules this page describes. tests/about.spec.ts compares it with the API,
  * so changing the rules fails a test until someone has read this page again.
  */
-const DESCRIBES = "v2.0";
+const DESCRIBES = "v2.1";
 
 const OHIO_STATE = 204796;
 // Said in words in the worked example, so keep the two in step.
@@ -72,7 +72,8 @@ export default async function MethodologyPage() {
           </li>
           <li>
             <Strong>Add out-of-state tuition.</Strong> Public colleges publish these prices for residents of their own state only. If you live
-            somewhere else, we add the difference between out-of-state and in-state tuition.
+            somewhere else, we add the difference between out-of-state and in-state tuition. Until you tell us your state, a public college’s
+            price is the in-state one, and we say so.
           </li>
           <li>
             <Strong>Leave it blank when it can’t be known.</Strong> If a public college doesn’t publish the tuition difference, you see “Not
@@ -104,6 +105,9 @@ export default async function MethodologyPage() {
         </Table>
         <ul className="mt-6 list-disc space-y-2 pl-5">
           <li>A college that admits under 15% is a reach for everyone, whatever their scores.</li>
+          <li>A college that admits under 40% is never “likely”, even with top scores. It turns down most people who apply.</li>
+          <li>A college that admits 80% or more is never a reach.</li>
+          <li>Where scores are optional, a low one makes it one step harder at most, because you can apply without it.</li>
           <li>If you took both tests, we use whichever looks better, as you would when applying.</li>
           <li>If a college ignores test scores, or doesn’t publish its range, only the admit rate counts.</li>
           <li>We don’t ask for your GPA. No public data says what GPAs a college admits, so asking would only look like we used it.</li>
@@ -135,12 +139,13 @@ export default async function MethodologyPage() {
           when that has happened.
         </p>
         <Table className="mt-10" caption="Some things no strength elsewhere makes up for, so they cut the whole score" head={["If the college", "Score is cut by"]} numeric>
-          <Row numeric cells={["Doesn’t offer your major", "50%"]} />
+          <Row numeric cells={["Shows no degree in your major in federal data", "50%"]} />
           <Row numeric cells={["Costs more than one and a half times your budget", "25%"]} />
           <Row numeric cells={["Is outside the regions you chose, or more than one and a half times your distance limit away", "25%"]} />
-          <Row numeric cells={["Is a reach, and your scores are below its range", "25%"]} />
+          <Row numeric cells={["Is a reach and your scores are below its range, or they are far below it and it admits under 80%", "25%"]} />
           <Row numeric cells={["Mostly serves students who live at home, and you would live too far away", "25%"]} />
           <Row numeric cells={["Teaches fewer than 8 of our majors, and you’re undecided", "25%"]} />
+          <Row numeric cells={["Shows only a broader degree that may include your major", "15%"]} />
           <Row numeric cells={["Admits under 15% of applicants", "15%"]} />
           <Row numeric cells={["Graduates under 40% of its students within six years", "15%"]} />
           <Row numeric cells={["Is in the opposite setting to the one you asked for", "15%"]} />

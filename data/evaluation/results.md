@@ -3,6 +3,10 @@
 Measured 2026-12-27 on data version `scorecard-2026.1` (1,573 schools). RP@10, with 95% bootstrap
 intervals. What these numbers do and do not show is in [README.md](README.md).
 
+The held-out column predates a set of interpreter fixes for negation ("not in Texas") and for numbers
+that are not prices ("SAT under 1100"). The development set was run again after them and did not move.
+The held-out set was not, so that it stays scored once.
+
 | Method | Development (33) | Held out (16) |
 | --- | ---: | ---: |
 | Interpreter | 0.59 (0.44 to 0.73) | **0.54 (0.35 to 0.72)** |

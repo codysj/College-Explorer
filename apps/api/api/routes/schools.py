@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from api.deps import get_corpus
 from schemas.schools import SchoolProfile, SimilarSchoolsResponse, SimilarVariant
-from schemas.search import InterpretResponse, SchoolSuggestion, SearchRequest, SearchResponse
+from schemas.search import InterpretRequest, InterpretResponse, SchoolSuggestion, SearchRequest, SearchResponse
 from services.corpus import Corpus
 from services.interpret import interpret
 from services.profiles import build_profile
@@ -22,11 +22,9 @@ def search_schools(request: SearchRequest, corpus: Corpus = Depends(get_corpus))
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-@router.get("/search/interpret", response_model=InterpretResponse, summary="Turn a typed phrase into filters")
-def interpret_query(
-    q: str = Query(min_length=1, max_length=200), corpus: Corpus = Depends(get_corpus)
-) -> InterpretResponse:
-    return interpret(corpus, q)
+@router.post("/search/interpret", response_model=InterpretResponse, summary="Turn a typed phrase into filters")
+def interpret_query(request: InterpretRequest, corpus: Corpus = Depends(get_corpus)) -> InterpretResponse:
+    return interpret(corpus, request.q)
 
 
 @router.get("/schools/suggest", response_model=list[SchoolSuggestion], summary="Typeahead by name or nickname")

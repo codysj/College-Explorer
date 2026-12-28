@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 
 import { KeepAnswers, usePersonal } from "@/components/school/personal";
+import { LinkButton } from "@/components/ui/button";
 import { PenLoop, Stat } from "@/components/ui/data";
 import { Select } from "@/components/ui/form";
 import { Term } from "@/components/ui/term";
@@ -51,7 +52,7 @@ export function Price(props: Props) {
           This college hasn’t published what families pay, by income or on average.{" "}
           {costs.cost_of_attendance === null ? "Ask its financial aid office before you apply." : `Its sticker price is ${money(costs.cost_of_attendance)} a year.`}
         </p>
-        <Calculator url={costs.price_calculator_url} />
+        <HowToGetIt {...props} priced={false} sticker={sticker} />
         <Extras {...props} />
       </>
     );
@@ -127,7 +128,7 @@ export function Price(props: Props) {
         <Answer income={income} price={income && total(known(income))} base={income && known(income)} average={average} added={added} place={place} budget={student?.max_annual_cost ?? null} />
       </div>
       <KeepAnswers className="mt-4" />
-      <Calculator url={costs.price_calculator_url} />
+      <HowToGetIt {...props} priced={(income && total(known(income))) !== null || average !== null} sticker={sticker} />
       <Extras {...props} />
     </>
   );
@@ -157,28 +158,58 @@ function Answer({ income, price, base, average, added, place, budget }: {
   );
 }
 
-function Calculator({ url }: { url: string | null }) {
+/** A net price is only paid by students who applied for aid, so the price never appears without this. */
+function HowToGetIt({ costs, control, priced, sticker }: Props & { priced: boolean; sticker: number | null }) {
+  const url = costs.price_calculator_url;
+  // 13 colleges, Hillsdale and the service academies among them, publish no net price and no federal grants.
+  const federal = costs.net_price !== null || Boolean(costs.pell_share);
   return (
-    <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-lg bg-wash p-5">
-      <div className="max-w-[26rem]">
-        <h3>Get the real number</h3>
-        <p className="mt-1 text-sm text-ink-soft">
-          These are averages for past students. {url
+    <div className="mt-8 rounded-lg bg-wash p-5">
+      <h3>{priced ? "How to get this price" : "How to get aid here"}</h3>
+      <ol className="mt-4 max-w-[36rem] list-decimal space-y-5 pl-5 marker:font-semibold">
+        {federal ? (
+          <li>
+            <strong className="font-semibold">File the <Term k="fafsa">FAFSA</Term>.</strong> It’s free, and it’s how grants are given. File as early
+            as you can, because some aid runs out. Without it, expect the sticker price{sticker !== null && `, ${money(sticker)} a year`}.
+            <Out href="https://studentaid.gov/h/apply-for-aid/fafsa" variant="primary">Start the FAFSA</Out>
+          </li>
+        ) : (
+          <li>
+            <strong className="font-semibold">Ask its aid office which form to fill in.</strong> We have no record of students getting federal
+            grants here, so the <Term k="fafsa">FAFSA</Term> may not count.
+          </li>
+        )}
+        {federal && control === "private" && (
+          <li>
+            <strong className="font-semibold">See if it wants the <Term k="css_profile">CSS Profile</Term> too.</strong> Some private colleges do,
+            before they give their own money. Check this college’s financial aid page.
+          </li>
+        )}
+        <li>
+          <strong className="font-semibold">Get your own number.</strong>{" "}
+          {priced && "The price above is an average for past students. "}
+          {url
             ? "The college’s own calculator asks about your family and estimates your price."
-            : "We don’t have a link to this college’s price calculator. Search its website for “net price calculator”."}
+            : "Search the college’s website for “net price calculator”. We don’t have a link to it."}
+          {url && <Out href={url}>Open its price calculator</Out>}
+        </li>
+      </ol>
+      {federal && (
+        <p className="mt-5 max-w-[36rem] border-t border-rule pt-4 text-sm">
+          Can’t use the FAFSA? Ask the college’s aid office which form it uses instead.
         </p>
-      </div>
-      {url && (
-        <a
-          href={url} target="_blank" rel="noopener noreferrer"
-          className="inline-flex min-h-touch items-center gap-2 rounded bg-pen px-4 font-semibold text-on-pen decoration-1 underline-offset-4 hover:underline"
-        >
-          Open its price calculator<ExternalLink aria-hidden className="size-4" /><span className="sr-only"> (opens a new tab)</span>
-        </a>
       )}
     </div>
   );
 }
+
+const Out = ({ children, ...props }: { href: string; variant?: "primary"; children: string }) => (
+  <span className="mt-3 block">
+    <LinkButton target="_blank" rel="noopener noreferrer" {...props}>
+      {children}<ExternalLink aria-hidden className="size-4" /><span className="sr-only"> (opens a new tab)</span>
+    </LinkButton>
+  </span>
+);
 
 function Extras({ costs, control, state, national, grantYear }: Props) {
   const payment = costs.median_debt === null ? null : monthlyPayment(costs.median_debt, FEDERAL_LOAN_RATE.rate);

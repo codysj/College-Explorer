@@ -1,6 +1,6 @@
 # How the ranking works
 
-`RANKING_VERSION = "v2.0"`. The code is `apps/api/services/personal.py` (what a school means for one
+`RANKING_VERSION = "v2.1"`. The code is `apps/api/services/personal.py` (what a school means for one
 student) and `ranking.py` (scores and explanations). There is no machine learning and no language
 model: the same answers and the same data always give the same order. Why it is built this way is in
 [decisions.md](decisions.md), D2 to D5.
@@ -16,6 +16,9 @@ model: the same answers and the same data always give the same order. Why it is 
 3. If the 110k+ bracket is published below the school's own average, use the average. It comes from
    a handful of families (29 schools).
 
+Until the student's home state is known, a public school's price is the one for residents, and every
+sentence about it says "in-state".
+
 **Chances.** Start from the admission rate, then shift by the better of the student's SAT and ACT
 against the school's published 25th to 75th percentile range.
 
@@ -26,10 +29,20 @@ against the school's published 25th to 75th percentile range.
 | under 25% | reach | | Below it | one band down |
 | | | | More than 100 SAT or 3 ACT points below | two bands down |
 
-Under 15% is always a reach. Open admission is always likely. From 15% to 25%, strong scores can make
-a target at best. Schools that do not consider tests ignore scores. No admission rate means unknown.
+The result is then held inside these limits, because a wrong "likely" can leave a student with nowhere to go:
+
+- Under 15% is always a reach. Under 40% is never likely, whatever the score.
+- 80% or more is never a reach. Open admission is always likely.
+- Where scores are optional, a low one moves the band one step at most, since it can be left out.
+- Schools that do not consider tests ignore scores. No admission rate means unknown.
 
 **Distance** is great-circle miles from the middle of the student's three-digit ZIP area.
+
+**The major** is one or more federal program codes, listed in `data/reference/majors.json`. Schools file
+the same subject differently, so a major can also name codes that count when a school reports none of
+its own (`also`: Princeton files biology under ecology and molecular biology), and broader codes that
+may contain it (`general`: Berkeley reports one business degree, not finance). A broader code never
+counts as offering the major. It is reported as unclear.
 
 ## 2. Six category scores, 0 to 100
 
@@ -73,10 +86,11 @@ The fit is then multiplied for facts that strength elsewhere does not make up fo
 
 | Fact | Factor |
 | --- | ---: |
-| Does not offer the chosen major | 0.50 |
+| Federal data shows no degree in the chosen major | 0.50 |
+| It shows only a broader degree that may contain the major | 0.85 |
 | Cost over 1.5 × budget | 0.75 |
 | Outside the chosen regions, or past 1.5 × the distance limit | 0.75 |
-| Scores below the range at a reach school (unless "ambitious") | 0.75 |
+| Scores below the range at a reach school, or two bands below it at one admitting under 80% (unless "ambitious") | 0.75 |
 | Undecided, and the school teaches fewer than 8 of our majors | 0.75 |
 | Commuter college more than 60 miles away, or out of state | 0.75 |
 | Admits under 15% (unless "ambitious") | 0.85 |
@@ -87,7 +101,8 @@ The fit is then multiplied for facts that strength elsewhere does not make up fo
 
 The cost, distance, and setting factors are skipped when the student gave that category no weight.
 A **commuter college** has no housing, or its cost of attendance is under $9,000 above tuition.
-The published price then assumes living at home. Latter-day Saints schools publish the
+The published price then assumes living at home. Schools with tuition under $1,000, such as the
+service academies, are exempt unless they have no housing. Latter-day Saints schools publish the
 price for church members, and federal data has no figure for anyone else.
 
 Order: fit, then coverage, then school id.
@@ -108,6 +123,9 @@ standard deviations, capped at 3. Subjects use the angle between the two schools
 Historically Black, women's, and tribal colleges count a shared mission (1). Missing features are left
 out and the rest rescaled, but a school missing over 30% of the weight is not suggested, nor
 is anything past a distance of 1.25.
+
+A reason is given only for a feature within 0.35 standard deviations, and for selectivity only within
+10 points of admission rate. If none is that close, the reason says the schools are close overall.
 
 "Cheaper" means at least 15% and $2,000 less, "easier to get into" at least 10 points more
 admitted, and "higher graduation" at least 5 points more.

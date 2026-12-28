@@ -19,6 +19,11 @@ test("a list survives the round trip", async () => {
   expect(await decodeShare(`#${code}`)).toEqual({ title: "Maya’s list, año 1", schools });
 });
 
+test("punctuation and tracking added after a link are ignored", async () => {
+  const code = await encodeShare({ schools });
+  for (const tail of [".", ")", "&fbclid=1", " "]) expect((await decodeShare(code + tail))?.schools, tail).toEqual(schools);
+});
+
 test("notes, offers, and names never enter the link", async () => {
   const item = { ...newItem({ school_id: 5, name: "Secret U" }), notes: "worried about money" };
   const decoded = await decodeShare(await encodeShare({ schools: [item] }));

@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { suggestSchools } from "@/lib/api";
 import { schoolHref } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, exploreHref } from "@/lib/utils";
 import type { SchoolSuggestion } from "@/types/api";
 
 /** As many as fit above a phone keyboard with a little scrolling. */
@@ -52,8 +52,11 @@ export function SchoolSearch({
   const [active, setActive] = useState(-1);
 
   const query = text.trim();
+  // No college has a digit in its name, and this may be a score or an income half typed. Suggestions
+  // are asked for in an address, so such a phrase never is.
+  const hasDigit = /\d/.test(query);
   useEffect(() => {
-    if (!open || query.length < 2) return;
+    if (!open || query.length < 2 || hasDigit) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -68,20 +71,20 @@ export function SchoolSearch({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, open]);
+  }, [query, open, hasDigit]);
 
   useEffect(() => {
     if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [active, listId]);
 
   // Earlier results stay up while the next ones load, so the list does not blink on every key.
-  const ready = query.length >= 2 && found.query !== "";
+  const ready = query.length >= 2 && !hasDigit && found.query !== "";
   const schools = ready ? found.schools : [];
   const searchesText = !onPick && query.length >= 2;
   const optionCount = schools.length + (searchesText ? 1 : 0);
-  const settled = found.query === query;
+  const settled = hasDigit || found.query === query;
   const message = settled && !schools.length
-    ? found.failed ? "Suggestions aren’t loading right now." : onPick ? `No college matches “${query}”.` : null
+    ? found.failed && !hasDigit ? "Suggestions aren’t loading right now." : onPick ? `No college matches “${query}”.` : null
     : null;
   const expanded = open && query.length >= 2 && (optionCount > 0 || message !== null);
 
@@ -97,7 +100,7 @@ export function SchoolSearch({
       setOpen(false);
       return onSearch(query);
     }
-    if (!school) return leave(`/explore?q=${encodeURIComponent(query)}`);
+    if (!school) return leave(exploreHref(query));
     if (!onPick) return leave(schoolHref(school));
     onPick(school);
     setText("");
@@ -186,12 +189,10 @@ export function SchoolSearch({
   return (
     // A real form, so it still searches before the script has loaded.
     <Form action="/explore" role="search" className={cn("relative", className)} onSubmit={(event) => {
+      event.preventDefault();
       setOpen(false);
-      if (onSearch) {
-        event.preventDefault();
-        onSearch(query);
-      }
-      onNavigate?.();
+      if (onSearch) onSearch(query);
+      else leave(exploreHref(query));
     }}>
       {field}
       {size === "lg" && (

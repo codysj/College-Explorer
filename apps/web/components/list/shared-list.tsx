@@ -4,13 +4,12 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { costBasis } from "@/components/list/export";
 import { useSchools } from "@/components/list/use-schools";
 import { Button, LinkButton } from "@/components/ui/button";
 import { BandBadge } from "@/components/ui/data";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { toast } from "@/components/ui/toast";
-import { day, money, schoolHref, UNKNOWN } from "@/lib/format";
+import { day, money, priceBasis, schoolHref, UNKNOWN } from "@/lib/format";
 import { decodeShare, itemFromShare, type SharedList, type SharedSchool } from "@/lib/share";
 import {
   addItems, getWorkspace, MAX_LIST, PLAN_LABEL, removeItem, STATUS_LABEL, updateWorkspace, useWorkspace,
@@ -48,6 +47,7 @@ export function SharedView() {
 
 function Schools({ shared }: { shared: SharedList }) {
   const ws = useWorkspace();
+  const { student } = ws;
   const { cards, loading, failed, retry } = useSchools(shared.schools.map((school) => school.school_id), ws.student);
   const listed = new Set(ws.list.map((item) => item.school_id));
   // Ids that match no college are dropped once we know.
@@ -105,7 +105,7 @@ function Schools({ shared }: { shared: SharedList }) {
                   </p>
                   <p className="mt-1.5 text-sm">
                     {card.cost.amount === null ? <span className="text-ink-soft">Cost: {UNKNOWN}</span> : (
-                      <><strong className="font-display text-lg tabular-nums">{money(card.cost.amount)}</strong> a year<span className="text-ink-soft"> after grants, for {costBasis(card)}</span></>
+                      <><strong className="font-display text-lg tabular-nums">{money(card.cost.amount)}</strong> a year after grants<span className="text-ink-soft">, {priceBasis(card, student).text}</span></>
                     )}
                   </p>
                 </div>

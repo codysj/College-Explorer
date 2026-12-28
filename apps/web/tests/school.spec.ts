@@ -7,6 +7,7 @@ const OHIO_STATE = 204796;
 const CASE_WESTERN = 201645;
 /** Publishes no price, admit rate, graduation rate, or test policy. */
 const SPARSE = 183804;
+const HILLSDALE = 170286;
 
 const TEXAN = { major: "nursing", home_state: "TX", home_zip3: "787", income: "48-75k", act: 26 };
 
@@ -53,6 +54,29 @@ test("a private college costs the same wherever the student lives", async ({ pag
   await expect(page.getByLabel("Where you live")).toHaveCount(0);
 });
 
+test("the price comes with how to get it, and only advice that fits the college", async ({ page, request }) => {
+  const { costs } = await facts(request, OHIO_STATE);
+  const steps = section(page, PRICE).getByRole("list").filter({ hasText: "Get your own number" }).getByRole("listitem");
+  const fafsa = section(page, PRICE).getByRole("link", { name: /^Start the FAFSA/ });
+
+  await visit(page, OHIO_STATE, TEXAN);
+  await expect(section(page, PRICE).getByRole("heading", { name: "How to get this price" })).toBeVisible();
+  await expect(fafsa).toHaveAttribute("href", "https://studentaid.gov/h/apply-for-aid/fafsa");
+  await expect(steps).toHaveCount(2);
+  // Without aid a Texan is charged the out-of-state sticker price, not the resident's.
+  await expect(steps.first()).toContainText(`expect the sticker price, ${usd(costs.cost_of_attendance! + costs.tuition_out_of_state! - costs.tuition_in_state!)} a year`);
+  await expect(section(page, PRICE)).toContainText("Can’t use the FAFSA? Ask the college’s aid office");
+
+  await page.goto(`/schools/${CASE_WESTERN}`);
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(1)).toContainText("CSS Profile");
+
+  // Takes no federal aid, so the FAFSA would be the wrong form.
+  await page.goto(`/schools/${HILLSDALE}`);
+  await expect(steps.first()).toContainText("Ask its aid office which form to fill in.");
+  await expect(fafsa).toHaveCount(0);
+});
+
 test("a visitor can try an income and a state here, then keep them for every college", async ({ page }) => {
   await visit(page, OHIO_STATE);
   await expect(glance(page).getByRole("link", { name: "Answer a few questions" })).toBeVisible();
@@ -80,7 +104,8 @@ test("a score is marked on the range and changes the band", async ({ page, reque
   await admission.getByLabel("Your ACT").fill("12");
   await expect(range).toHaveAccessibleName(/You: 12\.$/);
   await expect(admission).toContainText("your ACT of 12 is below its usual range");
-  await expect(admission.getByText("Reach", { exact: true })).toBeVisible();
+  // One step and no further: the school is test optional, so the score can be left out.
+  await expect(admission.getByText("Target", { exact: true })).toBeVisible();
   await admission.getByLabel("Your ACT").fill("36");
   await expect(admission.getByText("Likely", { exact: true })).toBeVisible();
 

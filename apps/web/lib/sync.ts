@@ -31,14 +31,19 @@ const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 const pick = <T>(local: T, remote: T, base: T): T => (same(local, base) ? remote : local);
 
 function mergeNotes(local: string, remote: string, base: string) {
-  if (local === base || remote.includes(local)) return remote;
-  if (remote === base || local.includes(remote)) return local;
+  // Unchanged sides first: every string includes "", which would bring a cleared note back.
+  if (local === base) return remote;
+  if (remote === base) return local;
+  if (remote.includes(local)) return remote;
+  if (local.includes(remote)) return local;
   return `${local}\n${remote}`;
 }
 
 function mergeOffer(local: Offer | null, remote: Offer | null, base: Offer | null) {
   if (same(local, base)) return remote;
-  if (same(remote, base) || !local || !remote) return local ?? remote;
+  // Before the null check, so clearing a letter beats a copy nobody touched.
+  if (same(remote, base)) return local;
+  if (!local || !remote) return local ?? remote;
   return Object.fromEntries(
     OFFER_FIELDS.map((key) => [key, pick(local[key], remote[key], (base ?? EMPTY_OFFER)[key])]),
   ) as Offer;
@@ -127,6 +132,8 @@ const setVersion = (code: string, version: number) =>
 async function push(code: string, version: number) {
   const data = document_(getWorkspace());
   const saved = await saveWorkspace(code, { data, base_version: version });
+  // Sync was turned off or the device erased while this was in flight: leave no copy behind.
+  if (getWorkspace().sync?.code !== code) return;
   writeBase(data);
   setVersion(code, saved.version);
 }
@@ -152,7 +159,8 @@ async function cycle(pull: boolean) {
   const sync = getWorkspace().sync;
   if (!sync) return;
   if (!pull && !hasUnsent()) return setStatus("saved");
-  setStatus("saving");
+  // A routine check with nothing to send stays quiet, so the status does not blink every half minute.
+  if (hasUnsent()) setStatus("saving");
   try {
     if (pull) await pullMergePush(sync.code);
     else {

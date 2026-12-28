@@ -1,4 +1,4 @@
-import type { Band, Category, Control, Focus, Income, Region, Setting, Size, Strategy, TestPolicy, Want } from "@/types/api";
+import type { Band, Category, Control, Focus, Income, Region, Setting, Size, SchoolCard, Strategy, StudentProfile, TestPolicy, Want } from "@/types/api";
 
 /** What every missing value reads as. Never 0, never a bare dash. */
 export const UNKNOWN = "Not published";
@@ -93,3 +93,25 @@ export const STATE_NAME: Record<string, string> = {
   AS: "American Samoa", FM: "Federated States of Micronesia", GU: "Guam", MH: "Marshall Islands",
   MP: "Northern Mariana Islands", PR: "Puerto Rico", PW: "Palau", VI: "U.S. Virgin Islands",
 };
+
+type PricedCard = Pick<SchoolCard, "cost" | "control">;
+
+/** A public college publishes its price for residents, and this student has not said where home is. */
+export const residentsOnly = ({ cost, control }: PricedCard, student: StudentProfile | null) =>
+  control === "public" && !cost.out_of_state_added && !student?.home_state;
+
+/**
+ * What the price is based on, in the fewest words that are still true (docs/decisions.md D2). The
+ * caveat is the part that changes how to read the number, so it stays when space is short.
+ */
+export function priceBasis({ cost, control }: PricedCard, student: StudentProfile | null): { text: string; caveat?: string } {
+  const personal = cost.basis === "income";
+  if (cost.out_of_state_added) {
+    return { text: personal ? "with out-of-state tuition" : "average, out-of-state", caveat: "out-of-state price" };
+  }
+  if (residentsOnly({ cost, control }, student)) {
+    return { text: personal ? "your income, in-state" : "in-state average", caveat: "in-state price" };
+  }
+  if (personal) return { text: "for your income" };
+  return { text: "average family", caveat: student?.income ? "average price" : undefined };
+}

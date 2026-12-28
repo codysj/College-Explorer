@@ -21,7 +21,11 @@ def sync_code(x_sync_code: str = Header(min_length=20, max_length=64)) -> str:
     return x_sync_code
 
 
-@router.post("", response_model=WorkspaceCreated, status_code=status.HTTP_201_CREATED, summary="Start syncing")
+# Creating is the one call that adds rows without holding a code, so it has a tighter limit of its own.
+@router.post(
+    "", response_model=WorkspaceCreated, status_code=status.HTTP_201_CREATED, summary="Start syncing",
+    dependencies=[Depends(RateLimit("workspace_create", limit=30))],
+)
 def create_workspace(body: WorkspaceWrite, service: WorkspaceService = Depends(get_service)) -> WorkspaceCreated:
     try:
         return service.create(body)

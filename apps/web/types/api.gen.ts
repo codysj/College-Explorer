@@ -187,10 +187,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Turn a typed phrase into filters */
-        get: operations["interpret_query_search_interpret_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Turn a typed phrase into filters */
+        post: operations["interpret_query_search_interpret_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -433,17 +433,38 @@ export interface components {
             text: string;
         };
         /**
+         * InterpretRequest
+         * @description In a body and never an address: people type their scores and income into the search box.
+         */
+        InterpretRequest: {
+            /** Q */
+            q: string;
+        };
+        /**
          * InterpretResponse
          * @description A typed phrase turned into ordinary, removable filters.
          */
         InterpretResponse: {
             filters: components["schemas"]["SearchFilters"];
+            profile: components["schemas"]["InterpretedProfile"];
             /** Query */
             query: string;
             /** Sort */
             sort?: ("fit" | "name" | "cost" | "graduation_rate" | "earnings" | "admission_rate" | "size" | "distance") | null;
             /** Terms */
             terms: components["schemas"]["InterpretedTerm"][];
+        };
+        /**
+         * InterpretedProfile
+         * @description What the phrase says about the student. Never applied here: offer to save it.
+         */
+        InterpretedProfile: {
+            /** Act */
+            act?: number | null;
+            /** Income */
+            income?: ("0-30k" | "30-48k" | "48-75k" | "75-110k" | "110k+") | null;
+            /** Sat */
+            sat?: number | null;
         };
         /** InterpretedTerm */
         InterpretedTerm: {
@@ -1340,16 +1361,18 @@ export interface operations {
             };
         };
     };
-    interpret_query_search_interpret_get: {
+    interpret_query_search_interpret_post: {
         parameters: {
-            query: {
-                q: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterpretRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

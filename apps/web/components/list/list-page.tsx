@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarPlus, Download, Ellipsis, Printer, Share2, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { balanceAdvice } from "@/components/list/balance";
@@ -8,6 +9,7 @@ import { listCsvRows } from "@/components/list/export";
 import { COLUMNS, dueText, SchoolRow } from "@/components/list/school-row";
 import { ShareDialog } from "@/components/list/share-dialog";
 import { SYNC_LABEL, SyncDialog } from "@/components/list/sync-dialog";
+import { StorageWarning } from "@/components/list/storage-warning";
 import { useSchools } from "@/components/list/use-schools";
 import { SchoolSearch } from "@/components/school-search";
 import { Button, LinkButton } from "@/components/ui/button";
@@ -23,7 +25,7 @@ import { useSyncStatus } from "@/lib/sync";
 import { cn, download } from "@/lib/utils";
 import {
   addItems, getWorkspace, isListed, MAX_LIST, newItem, PLAN_LABEL, removeItem, STATUS_LABEL, STATUSES, TASKS,
-  updateItem, updateWorkspace, useHydrated, useWorkspace, type ListItem, type Status, TASK_LABEL,
+  updateItem, updateWorkspace, useHydrated, useStorageFailed, useWorkspace, type ListItem, type Status, TASK_LABEL,
 } from "@/lib/workspace";
 import type { Band, SchoolCard, SchoolSuggestion } from "@/types/api";
 
@@ -51,6 +53,7 @@ export function ListView() {
   const [shown, setShown] = useState<Status | "all">("all");
   const [dialog, setDialog] = useState<"share" | "sync" | null>(null);
   const status = useSyncStatus();
+  const unsaved = useStorageFailed();
   // Sorted when colleges come or go, not on every edit, so a row never jumps away while it is being filled in.
   const members = list.map((item) => item.school_id).sort().join();
   const order = useMemo(() => sortForReading(getWorkspace().list).map((item) => item.school_id), [members]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,7 +72,7 @@ export function ListView() {
   const rows = list
     .filter((item) => filter === "all" || item.status === filter)
     .sort((a, b) => order.indexOf(a.school_id) - order.indexOf(b.school_id));
-  const exportCsv = () => download("my-college-list.csv", toCsv(listCsvRows(list, cards)), "text/csv;charset=utf-8");
+  const exportCsv = () => download("my-college-list.csv", toCsv(listCsvRows(list, cards, student)), "text/csv;charset=utf-8");
 
   return (
     <>
@@ -94,6 +97,8 @@ export function ListView() {
             )}
           </div>
         </div>
+
+        <StorageWarning className="mt-4" />
 
         <SchoolSearch onPick={add} size="lg" label="Add a college" placeholder="Add a college by name" className="mt-6 max-w-[36rem]" />
 
@@ -130,8 +135,8 @@ export function ListView() {
                 {rows.map((item) => <SchoolRow key={item.school_id} item={item} card={cards.get(item.school_id)} loading={loading} />)}
               </ul>
               <p className="mt-3 text-sm text-ink-soft">
-                Saved in this browser as you type.
-                {!student && <> <a href="/start" className="link">Answer a few questions</a> to see your own prices and fit.</>}
+                {!unsaved && "Saved in this browser as you type."}
+                {!student && <> <Link href="/start" className="link">Answer a few questions</Link> to see your own prices and fit.</>}
               </p>
             </section>
           </>
@@ -321,7 +326,7 @@ function ComingUp({ list }: { list: ListItem[] }) {
             {owed.map((item) => (
               <li key={item.school_id} className="border-b border-rule py-2.5 text-sm">
                 <a href={`#school-${item.school_id}`} className="block font-semibold underline-offset-4 hover:underline">{item.name}</a>
-                <span className="text-ink-soft">Not checked off: {TASKS.filter((key) => !item.tasks[key]).map((key) => TASK_LABEL[key].toLowerCase()).join(", ")}</span>
+                <span className="text-ink-soft">Not checked off: {TASKS.filter((key) => !item.tasks[key]).map((key) => TASK_LABEL[key]).join(", ")}</span>
               </li>
             ))}
           </ul>

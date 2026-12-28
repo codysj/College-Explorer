@@ -58,3 +58,19 @@ test("with nothing chosen it offers the list and a way to search", async ({ page
   await expect(page.getByRole("combobox", { name: "Add a college to compare" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Find colleges to compare" })).toBeVisible();
 });
+
+test("Back keeps a change made after leaving, instead of restoring the old URL", async ({ page }) => {
+  await seed(page, {});
+  await page.goto(`/compare?schools=${OHIO_STATE},${MICHIGAN}`);
+  const table = page.getByRole("table", { name: "Side by side comparison" });
+  await table.getByRole("link", { name: /Ohio State/ }).click();
+  await page.getByRole("button", { name: /^Compare Ohio State/ }).first().click();
+  await expect.poll(async () => (await saved(page)).compare).toEqual([MICHIGAN]);
+
+  await page.goBack();
+  await expect(page).toHaveURL(`/compare?schools=${MICHIGAN}`);
+  await expect(table.getByRole("columnheader", { name: /Michigan/ })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: /Ohio State/ })).toHaveCount(0);
+  await expect(page.getByText("Showing the colleges from this link.")).toHaveCount(0);
+  expect((await saved(page)).compare).toEqual([MICHIGAN]);
+});

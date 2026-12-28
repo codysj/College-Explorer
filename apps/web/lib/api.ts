@@ -36,25 +36,33 @@ type Options = {
 };
 
 async function request<T>(path: string, { method = "GET", body, headers, signal, shared }: Options = {}): Promise<T> {
-  let response: Response;
+  // The caller and the time limit share one controller: AbortSignal.any needs Safari 17.4.
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const limit = setTimeout(stop, TIMEOUT_MS);
+  signal?.addEventListener("abort", stop);
+  if (signal?.aborted) stop();
   try {
-    response = await fetch(baseUrl() + path, {
+    const response = await fetch(baseUrl() + path, {
       method,
       headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: signal ?? AbortSignal.timeout(TIMEOUT_MS),
+      signal: controller.signal,
       ...(shared && typeof window === "undefined" ? { next: { revalidate: REVALIDATE_SECONDS } } : {}),
     });
+    if (!response.ok) {
+      const detail = await response.json().then((json) => json?.error, () => null);
+      throw new ApiError(response.status, detail?.code ?? `http_${response.status}`, detail?.message ?? "Something went wrong.");
+    }
+    return (response.status === 204 ? undefined : await response.json()) as T;
   } catch (error) {
     // A caller that aborted wants its AbortError back, not a message to show.
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || error instanceof ApiError) throw error;
     throw new ApiError(0, "unreachable", "We couldn’t reach the server. Check your connection and try again.");
+  } finally {
+    clearTimeout(limit);
+    signal?.removeEventListener("abort", stop);
   }
-  if (!response.ok) {
-    const detail = await response.json().then((json) => json?.error, () => null);
-    throw new ApiError(response.status, detail?.code ?? `http_${response.status}`, detail?.message ?? "Something went wrong.");
-  }
-  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal, shared: true });
@@ -73,7 +81,7 @@ export const suggestSchools = (q: string, signal?: AbortSignal, limit = 8) =>
   get<SchoolSuggestion[]>(`/schools/suggest?q=${encodeURIComponent(q.slice(0, 80))}&limit=${limit}`, signal);
 
 export const interpretQuery = (q: string, signal?: AbortSignal) =>
-  get<InterpretResponse>(`/search/interpret?q=${encodeURIComponent(q.slice(0, 200))}`, signal);
+  request<InterpretResponse>("/search/interpret", { method: "POST", body: { q: q.slice(0, 200) }, signal });
 
 /** Pass `shared` only from the server, and only when `body.student` is a made-up example. */
 export const searchSchools = (body: SearchRequest, options: Pick<Options, "signal" | "shared"> = {}) =>

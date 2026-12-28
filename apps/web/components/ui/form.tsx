@@ -61,26 +61,31 @@ function Affix({ className, children }: { className: string; children: string })
   );
 }
 
-/** A whole number or nothing. An empty box is null, never 0. Shows 12,345 at rest and 12345 while typing. */
+/** Whole dollars from text as people and letters write it: "$12,345.00" is 12345, and "" is null. */
+const wholeNumber = (text: string) => {
+  const digits = text.split(".")[0].replace(/\D/g, "").slice(0, 7);
+  return digits === "" ? null : Number(digits);
+};
+
+/**
+ * A whole number or nothing. An empty box is null, never 0. While typing, the box keeps exactly what
+ * was typed: rewriting it mid-word turns "345.00" into 34500 and drops the selection Tab made.
+ */
 export function NumberInput({
-  value, onValue, ...props
+  value, onValue, onFocus, onBlur, ...props
 }: Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
   value: number | null;
   onValue: (value: number | null) => void;
 }) {
-  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Input
       inputMode="numeric"
       {...props}
-      value={value === null ? "" : focused ? String(value) : value.toLocaleString("en-US")}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onChange={(event) => {
-        // A pasted "$12,345.60" is 12345 dollars, not 1234560.
-        const digits = event.target.value.replace(/\.\d*$/, "").replace(/\D/g, "").slice(0, 7);
-        onValue(digits === "" ? null : Number(digits));
-      }}
+      value={draft ?? value?.toLocaleString("en-US") ?? ""}
+      onFocus={(event) => { setDraft(event.target.value); onFocus?.(event); }}
+      onBlur={(event) => { setDraft(null); onBlur?.(event); }}
+      onChange={(event) => { setDraft(event.target.value); onValue(wholeNumber(event.target.value)); }}
     />
   );
 }

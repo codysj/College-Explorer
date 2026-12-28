@@ -17,12 +17,12 @@ import { ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { Term } from "@/components/ui/term";
 import { toast } from "@/components/ui/toast";
 import { track } from "@/lib/api";
-import { CATEGORY_LABEL, count, miles, money, percent, schoolHref, SETTING_LABEL, CONTROL_LABEL, UNKNOWN } from "@/lib/format";
+import { CATEGORY_LABEL, count, miles, money, percent, residentsOnly, schoolHref, SETTING_LABEL, CONTROL_LABEL, UNKNOWN } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   getWorkspace, MAX_COMPARE, setCompare, setStudent, toggleCompare, updateWorkspace, useHydrated, useWorkspace,
 } from "@/lib/workspace";
-import type { Category, SchoolCard, SchoolProfile, Weights } from "@/types/api";
+import type { Category, SchoolCard, SchoolProfile, StudentProfile, Weights } from "@/types/api";
 
 const DEFAULT_WEIGHTS: Weights = { cost: 3, academics: 3, outcomes: 2, admissions: 2, location: 2, campus: 1 };
 const CATEGORIES = Object.keys(DEFAULT_WEIGHTS) as Category[];
@@ -36,6 +36,9 @@ const parseIds = (param: string) =>
  * The URL and the saved compare set stay in step. On arrival a ?schools= list wins and is written to
  * the workspace (with an undo if that replaced something); after that the workspace is the source and
  * the URL follows it. A URL without ids just gets the saved ones.
+ *
+ * Every entry this page has seen is marked in history.state, so coming back to it with Back or a
+ * reload is not an arrival: its ids may be out of date, and the saved set wins.
  */
 function useCompareIds(hydrated: boolean, compare: number[]) {
   const param = useSearchParams().get("schools");
@@ -44,7 +47,8 @@ function useCompareIds(hydrated: boolean, compare: number[]) {
 
   useEffect(() => {
     if (!hydrated) return;
-    if (param !== null && param !== written.current) {
+    const seen = window.history.state?.compareSeen === true;
+    if (param !== null && param !== written.current && !seen) {
       const ids = parseIds(param);
       const before = getWorkspace().compare;
       if (ids.length) {
@@ -56,7 +60,8 @@ function useCompareIds(hydrated: boolean, compare: number[]) {
     }
     const next = getWorkspace().compare.join(",");
     written.current = next;
-    if ((param ?? "") !== next) window.history.replaceState(null, "", next ? `/compare?schools=${next}` : "/compare");
+    // A fresh object: Next adds its own keys to it and picks up the new URL.
+    if ((param ?? "") !== next || !seen) window.history.replaceState({ compareSeen: true }, "", next ? `/compare?schools=${next}` : "/compare");
   }, [hydrated, param, saved]);
 }
 
@@ -151,7 +156,7 @@ export function Compare() {
 
           {shown.length > 0 && (
             <>
-              <Table shown={shown} remove={remove} hasZip={!!student?.home_zip3} hasScore={student?.sat ?? student?.act ?? null} sat={student?.sat ?? null} act={student?.act ?? null} budget={student?.max_annual_cost ?? null} hasMajor={!!student?.major} />
+              <Table shown={shown} remove={remove} student={student} />
               <WhatIf
                 shown={shown}
                 weights={weights}
@@ -191,20 +196,24 @@ const testRange = (profile: SchoolProfile, sat: boolean) => {
   return reading && math ? { low: reading.low + math.low, high: reading.high + math.high } : null;
 };
 
-const basis = (card: SchoolCard) => {
+const basis = (card: SchoolCard, student: StudentProfile | null) => {
   if (card.cost.amount === null) return null;
   const from = card.cost.basis === "income" ? "For your family income" : "Average of students with aid";
-  return card.cost.out_of_state_added ? `${from}, plus ${money(card.cost.out_of_state_added)} out of state` : from;
+  if (card.cost.out_of_state_added) return `${from}, plus ${money(card.cost.out_of_state_added)} out of state`;
+  return residentsOnly(card, student) ? `${from}, in-state only` : from;
 };
 
 const Note = ({ children }: { children: ReactNode }) => <span className="mt-0.5 block text-xs text-ink-soft">{children}</span>;
 const Value = ({ children }: { children: string }) =>
   children === UNKNOWN ? <span className="text-ink-soft">{UNKNOWN}</span> : <span className="font-display text-lg font-bold tabular-nums">{children}</span>;
 
-function Table({ shown, remove, hasZip, hasScore, sat, act, budget, hasMajor }: {
-  shown: Shown; remove: (card: SchoolCard) => void; hasZip: boolean; hasScore: number | null;
-  sat: number | null; act: number | null; budget: number | null; hasMajor: boolean;
-}) {
+function Table({ shown, remove, student }: { shown: Shown; remove: (card: SchoolCard) => void; student: StudentProfile | null }) {
+  const sat = student?.sat ?? null;
+  const act = student?.act ?? null;
+  const budget = student?.max_annual_cost ?? null;
+  const hasScore = sat ?? act;
+  const hasZip = !!student?.home_zip3;
+  const hasMajor = !!student?.major;
   const cards = shown.map((s) => s.card);
   /** A cell that needs the profile shows a placeholder until it arrives. */
   const fromProfile = (render: (profile: SchoolProfile, card: SchoolCard) => ReactNode) =>
@@ -230,7 +239,7 @@ function Table({ shown, remove, hasZip, hasScore, sat, act, budget, hasMajor }: 
       rows: [
         {
           label: <>Estimated cost for one year, <Term k="net_price">after grants</Term></>,
-          cells: cards.map((c) => <span key={c.school_id}><Value>{money(c.cost.amount)}</Value><Note>{basis(c)}</Note></span>),
+          cells: cards.map((c) => <span key={c.school_id}><Value>{money(c.cost.amount)}</Value><Note>{basis(c, student)}</Note></span>),
           wins: best(cost, 1000, true), word: "Lowest",
         },
         {
@@ -275,13 +284,13 @@ function Table({ shown, remove, hasZip, hasScore, sat, act, budget, hasMajor }: 
         ...(major ? [
           {
             label: `${major.label} offered`,
-            cells: cards.map((c) => <span key={c.school_id}>{c.major?.offered ? "Yes" : <span className="font-semibold text-reach">Not offered</span>}</span>),
+            cells: cards.map((c) => <span key={c.school_id}>{c.major?.offered ? "Yes" : <span className="font-semibold text-reach">None reported</span>}</span>),
           },
           {
             label: <>Median pay in {major.label}<Note>Four years after finishing</Note></>,
             cells: cards.map((c) => {
               const m = c.major;
-              if (!m?.offered) return <span key={c.school_id} className="text-ink-soft">Not offered</span>;
+              if (!m?.offered) return <span key={c.school_id} className="text-ink-soft">None reported</span>;
               const diff = m.earnings != null && m.earnings_national != null ? m.earnings - m.earnings_national : null;
               return (
                 <span key={c.school_id}>

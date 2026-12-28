@@ -217,3 +217,31 @@ def test_curated_nicknames_belong_to_the_schools_they_name(corpus: Corpus, rows:
 def test_no_nickname_is_a_data_error(corpus: Corpus) -> None:
     assert not [name for school in corpus.schools for name in school.nicknames if "null" in name]
     assert "USNA" in corpus.by_id[164155].nicknames
+
+
+@pytest.mark.parametrize(
+    ("major", "schools"),
+    [
+        ("business", ["Santa Clara University", "Cornell University", "Butler University", "Wofford College",
+                      "University of Portland", "University of Virginia"]),
+        ("biology", ["Princeton University", "Colorado School of Mines"]),
+        ("psychology", ["University of North Carolina at Chapel Hill", "United States Military Academy"]),
+        ("computer-engineering", ["Rice University"]),
+        ("cybersecurity", ["Purdue University"]),
+        ("biochemistry", ["Harvard University", "University of California, Berkeley"]),
+    ],
+)
+def test_a_major_reported_under_another_code_still_counts(corpus: Corpus, major: str, schools: list[str]) -> None:
+    by_name = {school.name: school for school in corpus.schools}
+    assert [name for name in schools if major not in by_name[name].majors] == []
+
+
+@pytest.mark.parametrize(
+    ("field", "major"),
+    [("business_marketing", "business"), ("biological", "biology"), ("psychology", "psychology"), ("english", "english"),
+     ("history", "history"), ("mathematics", "mathematics"), ("engineering", "general-engineering"), ("education", "elementary-education")],
+)
+def test_schools_that_specialize_in_a_field_offer_its_main_major(corpus: Corpus, field: str, major: str) -> None:
+    """A tenth of a school's degrees are in the field, so saying it does not teach it is our mistake."""
+    failing = [s.name for s in corpus.schools if s.programs and s.program_mix.get(field, 0) >= 0.10 and major not in s.majors]
+    assert len(failing) <= 6, failing

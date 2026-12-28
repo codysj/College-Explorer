@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import (
@@ -58,6 +59,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         logger.error("database_error", extra={
             **where, "error": type(exc.orig).__name__, "sqlstate": getattr(exc.orig, "sqlstate", None),
         })
+    elif isinstance(exc, ValidationError):
+        # Pydantic quotes the rejected value, which can be what a student typed. The title is a class name.
+        logger.error("invalid_response", extra={**where, "error": type(exc).__name__, "model": exc.title})
     else:
         logger.exception("unhandled_exception", extra=where)
     return _error_response(

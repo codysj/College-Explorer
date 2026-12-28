@@ -63,15 +63,21 @@ export function MilesSelect({ value, label, max, onChange }: { value: number; la
 function MaxPrice({ value, onCommit }: { value: number | null; onCommit: (value: number | null) => void }) {
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A typed price on its way to the address, and the address it was typed at.
+  const waiting = useRef<{ save: () => void; timer: ReturnType<typeof setTimeout>; at: string } | null>(null);
   if (seen !== value) {
     setSeen(value);
     setDraft(value);
   }
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const commit = (next: number | null) => {
-    clearTimeout(timer.current);
-    if (next !== value) onCommit(next);
+  // Closing the menu or sheet keeps the price. Back, or a link to another page, leaves it behind.
+  useEffect(() => () => {
+    clearTimeout(waiting.current?.timer);
+    if (waiting.current?.at === window.location.href) waiting.current.save();
+  }, []);
+  const settle = () => {
+    clearTimeout(waiting.current?.timer);
+    waiting.current?.save();
+    waiting.current = null;
   };
   return (
     <NumberInput
@@ -82,11 +88,11 @@ function MaxPrice({ value, onCommit }: { value: number | null; onCommit: (value:
       onValue={(next) => {
         const amount = next === null ? null : Math.min(next, 200_000);
         setDraft(amount);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(amount), 600);
+        clearTimeout(waiting.current?.timer);
+        waiting.current = { save: () => onCommit(amount), timer: setTimeout(settle, 600), at: window.location.href };
       }}
-      onBlur={() => commit(draft)}
-      onKeyDown={(event) => { if (event.key === "Enter") commit(draft); }}
+      onBlur={settle}
+      onKeyDown={(event) => { if (event.key === "Enter") settle(); }}
     />
   );
 }

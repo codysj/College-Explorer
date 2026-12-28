@@ -10,10 +10,10 @@ from dataclasses import dataclass
 
 from schemas.search import CategoryFit, Fit, Insight
 from schemas.student import Category
-from services.corpus import STATE_NAMES, Corpus, School, percentile
-from services.personal import EVERYONES_REACH_RATE, Personal, Viewer, explain_chance, percent
+from services.corpus import FIELDS, STATE_NAMES, Corpus, School, percentile
+from services.personal import EVERYONES_REACH_RATE, NEVER_REACH_RATE, Personal, Viewer, explain_chance, percent
 
-RANKING_VERSION = "v2.0"
+RANKING_VERSION = "v2.1"
 
 CATEGORIES: tuple[Category, ...] = ("cost", "academics", "outcomes", "admissions", "location", "campus")
 
@@ -46,6 +46,7 @@ COMMUTE_MILES = 60
 # Published cost of attendance beyond tuition. The median college allows $14,400; under $9,000
 # means the average, and so the net price built on it, is mostly students living with their families.
 LIVES_AT_HOME_ALLOWANCE = 9_000
+NEARLY_FREE_TUITION = 1_000
 NARROW_MAJORS = 8
 
 SIZE_ORDER = {"small": 0, "medium": 1, "large": 2}
@@ -75,7 +76,6 @@ class Ranker:
         self.has_campus_wishes = bool(
             student.settings or student.sizes or student.controls or self.wants & {"housing", "division_1", "research"}
         )
-        self.field_key, self.field_name = viewer.corpus.majors[viewer.major].field if viewer.major else ("", "")
         basis = student.income or "average"
         corpus = viewer.corpus
         self.prices = {"income": corpus.prices[basis], "average": corpus.prices["average"]}
@@ -114,11 +114,17 @@ class Ranker:
         found = {}
         student = self.student
         if self.major_missing(school):
-            found["major_missing"] = MAJOR_NOT_OFFERED
+            if self.broader_degree(school):
+                found["major_unclear"] = CAUTION
+            else:
+                found["major_missing"] = MAJOR_NOT_OFFERED
         if self.viewer.major is None and school.majors_offered is not None and school.majors_offered < NARROW_MAJORS:
             found["breadth"] = DEALBREAKER
-        if student.strategy != "ambitious" and personal.band == "reach":
-            if personal.score_fit is not None and personal.score_fit.position == "below":
+        if student.strategy != "ambitious" and school.admission_rate is not None:
+            scores = personal.score_fit
+            # Applying without a far-off score keeps a school a target, but not one to put first.
+            far_below = scores is not None and scores.shift == -2 and school.admission_rate < NEVER_REACH_RATE
+            if (personal.band == "reach" and scores is not None and scores.position == "below") or far_below:
                 found["chance"] = DEALBREAKER
             elif school.admission_rate < EVERYONES_REACH_RATE:
                 found["chance"] = CAUTION
@@ -155,6 +161,11 @@ class Ranker:
     def major_missing(self, school: School) -> bool:
         # No program data at all is unknown, not "not offered".
         return bool(self.viewer.major and school.programs and self.viewer.major not in school.majors)
+
+    def broader_degree(self, school: School) -> str | None:
+        """The field of a degree that may contain the student's major, when the major itself is not listed."""
+        general = self.viewer.corpus.majors[self.viewer.major].general
+        return next((FIELDS[p.cip4[:2]][1] for p in school.programs if p.cip4 in general), None)
 
     def components(self, school: School, personal: Personal) -> tuple[list[Component], ...]:
         """One list per category, in CATEGORIES order."""
@@ -196,7 +207,8 @@ class Ranker:
             components.append(("breadth", standing("majors_offered"), 0.25))
         else:
             # A field with no share of the degrees is a zero the school reported, unless it reported none at all.
-            score = school.field_standing.get(self.field_key, 0.0) if school.program_mix else None
+            where = self.viewer.major_result(school) or self.viewer.corpus.majors[self.viewer.major]
+            score = school.field_standing.get(where.field[0], 0.0) if school.program_mix else None
             components.append(("field", score, 0.35))
         if "graduates_on_time" in self.wants:
             components.append(("on_time", standing("graduation_rate_4yr"), 0.35))
@@ -295,9 +307,12 @@ class Ranker:
         good: list[tuple[float, Insight]] = []
         bad: list[tuple[float, Insight]] = []
         breakers = self.dealbreakers(school, personal)
-        if "major_missing" in breakers:
+        if {"major_missing", "major_unclear"} & breakers.keys():
             label = self.viewer.corpus.majors[self.viewer.major].spoken
-            text = f"Does not offer a bachelor's degree in {label}."
+            text = (
+                f"Federal data shows a broader {self.broader_degree(school)} degree here, but not one in {label}."
+                if "major_unclear" in breakers else f"Federal data shows no bachelor's degree in {label} here."
+            )
             bad.append((1e9, Insight(category="academics", text=text)))
         if "commute" in breakers:
             text = (
@@ -343,6 +358,8 @@ class Ranker:
 def commuter_college(school: School) -> bool:
     if school.housing is False:
         return True
+    if school.tuition_in_state is not None and school.tuition_in_state < NEARLY_FREE_TUITION:
+        return False  # A service academy houses and feeds everyone, so its low total says nothing.
     if school.cost_of_attendance is None or school.tuition_in_state is None:
         return False
     return school.cost_of_attendance - school.tuition_in_state < LIVES_AT_HOME_ALLOWANCE
@@ -394,7 +411,12 @@ class Describer:
     def _price(self, good: bool) -> str | None:
         amount, budget = self.personal.amount, self.student.max_annual_cost
         assert amount is not None
-        who = "for your family's income" if self.personal.basis == "income" else "for the average student"
+        by_income = self.personal.basis == "income"
+        if self.school.control == "public" and self.viewer.home_state is None:
+            # The published price is for residents, and nobody has said this student is one.
+            who = "for in-state families with your income" if by_income else "for the average in-state student"
+        else:
+            who = "for your family's income" if by_income else "for the average student"
         if amount < 50:
             return f"Grants cover the full price {who}."
         start = f"About {money(amount)} a year {who}"
@@ -447,12 +469,16 @@ class Describer:
         return f"Teaches only {count} of the {len(self.corpus.majors)} majors we track, which limits changing your mind."
 
     def _field(self, good: bool) -> str | None:
-        ranker, field_share = self.ranker, self.school.program_mix.get(self.ranker.field_key, 0)
-        if ranker.major_missing(self.school):
+        result = self.viewer.major_result(self.school)
+        if result is None:
             return None
+        key, name = result.field
+        field_share = self.school.program_mix.get(key, 0)
         if good:
-            return f"{percent(field_share)} of the degrees it awards are in {ranker.field_name}, your field."
-        return f"Only {percent(field_share)} of the degrees it awards are in {ranker.field_name}, so the program is small."
+            return f"{percent(field_share)} of the degrees it awards are in {name}, your field."
+        if not field_share:
+            return f"Awarded no degrees in {name} in the latest year, so the program is new or very small."
+        return f"Only {percent(field_share)} of the degrees it awards are in {name}, so the program is small."
 
     def _major_earnings(self, good: bool) -> str:
         result = self.viewer.major_result(self.school)

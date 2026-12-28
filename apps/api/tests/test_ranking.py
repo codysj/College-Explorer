@@ -24,8 +24,8 @@ PERSONAS: dict[str, tuple[dict, list[str]]] = {
     ),
     "texas computer science": (
         {"major": "computer-science", "home_state": "TX", "home_zip3": "787", "income": "110k+", "sat": 1480},
-        ["The University of Texas at Austin", "The University of Texas at San Antonio", "The University of Texas at Dallas",
-         "Texas A&M University, College Station", "University of Houston"],
+        ["The University of Texas at Austin", "Trinity University", "The University of Texas at San Antonio",
+         "The University of Texas at Dallas", "Texas A&M University, College Station"],
     ),
     "undecided, only the state": (
         {"home_state": "PA"},
@@ -34,8 +34,8 @@ PERSONAS: dict[str, tuple[dict, list[str]]] = {
     ),
     "first-generation in mississippi": (
         {"home_state": "MS", "home_zip3": "392", "income": "0-30k", "act": 20, "max_annual_cost": 10_000},
-        ["University of Mississippi", "Southern Illinois University, Carbondale", "Christian Brothers University",
-         "Belhaven University", "Southern Illinois University Edwardsville"],
+        ["University of Mississippi", "Southern Illinois University, Carbondale", "Belhaven University",
+         "Christian Brothers University", "Southern Illinois University Edwardsville"],
     ),
     "boston film": (
         {"major": "film", "home_state": "MA", "home_zip3": "021", "income": "75-110k", "settings": ["city"],
@@ -59,7 +59,7 @@ PERSONAS: dict[str, tuple[dict, list[str]]] = {
         {"major": "biology", "home_state": "IL", "home_zip3": "606", "income": "110k+", "sat": 1520,
          "strategy": "ambitious", "wants": ["research"],
          "weights": {"cost": 1, "academics": 4, "outcomes": 3, "admissions": 2, "location": 0, "campus": 2}},
-        ["Yale University", "Harvard University", "Duke University", "Boston College", "Northwestern University"],
+        ["Yale University", "Princeton University", "Harvard University", "Duke University", "Boston College"],
     ),
     "california psychology": (
         {"home_state": "CA", "income": "75-110k", "major": "psychology", "sat": 1200},
@@ -201,6 +201,14 @@ def test_a_gap_counts_exactly_as_the_middle(corpus: Corpus) -> None:
     assert (partial.coverage, partial.scores[2]) == (0.5, None)
 
 
+def test_a_score_far_below_the_range_keeps_a_school_from_leading(corpus: Corpus) -> None:
+    """Test-optional schools stay a target (D3), which must not put Ohio State first for a 1080."""
+    student = STUDENTS["ohio nursing student on a budget"]
+    ohio_state = search(corpus, SearchRequest(student=student, filters={"school_ids": [204796]})).results[0]
+    assert ohio_state.chance.band == "target"
+    assert ohio_state.fit.score < ranked(corpus, student, 10).results[-1].fit.score
+
+
 def test_no_program_data_is_not_the_same_as_not_offering_the_major(corpus: Corpus) -> None:
     viewer = Viewer(corpus, StudentProfile(major="nursing"))
     ranker = Ranker(viewer)
@@ -208,6 +216,8 @@ def test_no_program_data_is_not_the_same_as_not_offering_the_major(corpus: Corpu
     silent = replace(without_nursing, programs=(), majors={})
     assert "major_missing" in ranker.dealbreakers(without_nursing, viewer.look_at(without_nursing))
     assert "major_missing" not in ranker.dealbreakers(silent, viewer.look_at(silent))
+    field = dict((name, value) for name, value, _ in ranker._academics(silent))["field"]
+    assert field == dict((name, value) for name, value, _ in ranker._academics(without_nursing))["field"]
 
 
 # Explanations
@@ -246,5 +256,51 @@ def test_free_reads_as_free(corpus: Corpus) -> None:
 def test_a_missing_major_is_the_first_tradeoff_and_sinks_the_school(corpus: Corpus) -> None:
     results = search(corpus, SearchRequest(student=StudentProfile(major="nursing", home_state="MA"), filters={"name": "Harvard"}))
     harvard = results.results[0]
-    assert harvard.fit.tradeoffs[0].text == "Does not offer a bachelor's degree in Nursing."
+    assert harvard.fit.tradeoffs[0].text == "Federal data shows no bachelor's degree in Nursing here."
     assert harvard.fit.score < 50
+
+
+def look(corpus: Corpus, name: str, **answers):
+    student = StudentProfile(**answers)
+    school = next(s for s in corpus.schools if s.name == name)
+    return search(corpus, SearchRequest(student=student, filters={"school_ids": [school.id]})).results[0]
+
+
+def test_a_broader_degree_is_neither_a_yes_nor_a_no(corpus: Corpus) -> None:
+    """Berkeley reports its whole business school as one degree, so finance there is unknown."""
+    berkeley = look(corpus, "University of California, Berkeley", major="finance", home_state="CA")
+    assert not berkeley.major.offered
+    assert berkeley.fit.tradeoffs[0].text == "Federal data shows a broader business degree here, but not one in Finance."
+    viewer = Viewer(corpus, StudentProfile(major="finance"))
+    assert Ranker(viewer).dealbreakers(corpus.by_id[berkeley.school_id], viewer.look_at(corpus.by_id[berkeley.school_id]))["major_unclear"] == 0.85
+
+
+def test_a_program_is_measured_in_the_field_its_school_files_it_under(corpus: Corpus) -> None:
+    """UMBC's cybersecurity degree is a computing degree there, not a criminal justice one."""
+    fit = look(corpus, "University of Maryland, Baltimore County", major="cybersecurity").fit
+    texts = [insight.text for insight in fit.reasons + fit.tradeoffs]
+    assert any("computing, your field" in text for text in texts) and not any("criminal justice" in text for text in texts)
+
+
+def test_a_resident_price_is_called_one_until_we_know_where_home_is(corpus: Corpus) -> None:
+    def price(name: str, **answers) -> str:
+        fit = look(corpus, name, **answers).fit
+        return next(i.text for i in fit.reasons + fit.tradeoffs if i.category == "cost")
+
+    public, private = "University of Florida", "Princeton University"
+    assert "for the average in-state student" in price(public)
+    assert "for in-state families with your income" in price(public, income="30-48k", max_annual_cost=20_000, home_zip3="432")
+    assert "in-state" not in price(public, income="30-48k", home_state="FL") + price(private)
+
+
+def test_no_price_sentence_hides_that_it_is_a_resident_price(corpus: Corpus) -> None:
+    for answers in ({}, {"income": "0-30k"}, {"max_annual_cost": 15_000}):
+        for card in ranked(corpus, StudentProfile(**answers, weights={"cost": 4})).results:
+            for insight in card.fit.reasons + card.fit.tradeoffs:
+                if card.control == "public" and insight.text.startswith(("About $", "Grants cover")):
+                    assert "in-state" in insight.text, (card.name, insight.text)
+
+
+def test_a_service_academy_is_not_a_commuter_college(corpus: Corpus) -> None:
+    fit = look(corpus, "United States Merchant Marine Academy", home_state="CA", home_zip3="900").fit
+    assert not any("living at home" in t.text or "commute" in t.text for t in fit.tradeoffs)

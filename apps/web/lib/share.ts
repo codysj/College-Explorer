@@ -34,9 +34,11 @@ export async function encodeShare(list: { title?: string; schools: SharedSchool[
 /** Accepts a fragment with or without its "#". Null for anything malformed, oversized, or empty. */
 export async function decodeShare(fragment: string): Promise<SharedList | null> {
   const text = fragment.replace(/^#/, "");
-  if (!text.startsWith(VERSION) || text.length > MAX_ENCODED) return null;
+  // Chat apps tack on a period, a bracket, or "&fbclid=…". Stop at the first character we never write.
+  const code = text.slice(VERSION.length).match(/^[\w-]*/)![0];
+  if (!text.startsWith(VERSION) || code.length > MAX_ENCODED) return null;
   try {
-    const packed = atob(text.slice(VERSION.length).replaceAll("-", "+").replaceAll("_", "/"));
+    const packed = atob(code.replaceAll("-", "+").replaceAll("_", "/"));
     const bytes = await pipe(Uint8Array.from(packed, (c) => c.charCodeAt(0)), new DecompressionStream("deflate-raw"));
     const data: unknown = JSON.parse(new TextDecoder().decode(bytes));
     const { t, s } = data as { t?: unknown; s?: unknown };

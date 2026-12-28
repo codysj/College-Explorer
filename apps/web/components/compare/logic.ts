@@ -65,6 +65,6 @@ export function tradeoffs(schools: Contender[]): string[] {
     const finish = leader(schools, (s) => s.graduation, 0.05);
     if (finish) out.push(`More students finish their degree at ${shortName(finish.school.name)}.`);
   }
-  for (const s of schools) if (s.major && !s.major.offered) out.push(`${shortName(s.name)} does not offer ${majorName}.`);
+  for (const s of schools) if (s.major && !s.major.offered) out.push(`${shortName(s.name)} reports no ${majorName} degree.`);
   return out;
 }

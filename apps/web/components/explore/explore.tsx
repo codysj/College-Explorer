@@ -14,9 +14,10 @@ import { Button, IconButton, LinkButton } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { RemovableChip, SegmentedControl, Select } from "@/components/ui/form";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
+import { toast } from "@/components/ui/toast";
 import { ApiError, interpretQuery, searchSchools, track } from "@/lib/api";
 import { count } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, isPersonal } from "@/lib/utils";
 import { setStudent, updateWorkspace, useHydrated, useWorkspaceValue } from "@/lib/workspace";
 import type { InterpretResponse, Meta, SearchRequest, SortKey, StudentProfile } from "@/types/api";
 
@@ -57,12 +58,31 @@ function useReading(q: string) {
   return { reading: readings.get(q) ?? null, waiting: !known, failed: !known && failed === q, retry: () => setFailed(null) };
 }
 
+/** The search in the address right now. Two changes can land before the next render, so handlers read this. */
+const address = () => readUrl(new URLSearchParams(window.location.search));
+
 export function Explore({ meta }: { meta: Meta | null }) {
   const params = useSearchParams();
   const url = useMemo(() => readUrl(new URLSearchParams(params)), [params]);
   const student = useWorkspaceValue((ws) => ws.student);
   const hydrated = useHydrated();
-  const { reading, waiting, failed, retry: retryReading } = useReading(url.q);
+  // A phrase with a score or an income in it works like `q` but stays out of the address, which gets
+  // only the filters it turned into. Null until the address has been checked for one.
+  const [phrase, setPhrase] = useState<string | null>(null);
+  const { reading, waiting, failed, retry: retryReading } = useReading(phrase || url.q);
+  const ready = hydrated && phrase !== null && !waiting;
+
+  useEffect(() => {
+    const now = address();
+    const sent = new URLSearchParams(window.location.hash.slice(1)).get("q")?.trim().slice(0, 200);
+    const personal = sent || (isPersonal(now.q) ? now.q : "");
+    // Keeps the router's own state on this entry: it may not be listening yet on a first load.
+    if (personal) window.history.replaceState(window.history.state, "", writeUrl({ ...now, q: "" }));
+    setPhrase((known) => known || personal);
+  }, []);
+  useEffect(() => {
+    if (phrase && reading) window.history.replaceState(null, "", writeUrl({ ...address(), q: "", filters: withFilters({}, reading.filters), sort: reading.sort ?? null }));
+  }, [phrase, reading]);
 
   const filters = useMemo(() => withFilters(reading?.filters ?? {}, url.filters), [reading, url.filters]);
   const majorLabel = useCallback((slug: string) => meta?.majors.find((major) => major.slug === slug)?.label ?? slug.replaceAll("-", " "), [meta]);
@@ -87,12 +107,12 @@ export function Explore({ meta }: { meta: Meta | null }) {
     ...(mapped ? { page: 1, page_size: 1, include_points: true } : { page: url.page, page_size: PAGE_SIZE }),
   }), [filters, student?.home_zip3, viewer, sort, mapped, url.page]);
   // Nothing is asked until the student's answers are read, or an unranked list would flash first.
-  const { data, loading, error, retry } = useSearch(hydrated && !waiting ? request : null);
+  const { data, loading, error, retry } = useSearch(ready ? request : null);
 
   const filterKey = JSON.stringify(filters);
   useEffect(() => {
-    if (hydrated && !waiting && filterKey !== "{}") track("search");
-  }, [filterKey, hydrated, waiting]);
+    if (ready && filterKey !== "{}") track("search");
+  }, [filterKey, ready]);
 
   /* ---------- Changing the search ---------- */
 
@@ -102,12 +122,25 @@ export function Explore({ meta }: { meta: Meta | null }) {
   const startEditing = useCallback(() => { editing.current = false; }, []);
 
   const go = (next: Partial<ExploreState>, replace = false) => {
-    window.history[replace ? "replaceState" : "pushState"](null, "", writeUrl({ ...url, page: 1, ...next }));
+    window.history[replace ? "replaceState" : "pushState"](null, "", writeUrl({ ...address(), page: 1, ...next }));
   };
-  const setFilters = (next: Filters, replace = false) => go({ q: "", filters: next, sort: url.sort ?? reading?.sort ?? null }, replace);
-  const patchFilters = (patch: Partial<Filters>) => {
-    setFilters(withFilters(filters, patch), editing.current);
+  /** Changes some filters and keeps the others. Null clears them all. */
+  const change = (patch: Partial<Filters> | null, replace = false) => {
+    const now = address();
+    const read = readings.get(now.q);
+    const next = patch ? withFilters({ ...read?.filters, ...now.filters }, patch) : {};
+    setPhrase("");
+    go({ q: "", filters: next, sort: now.sort ?? read?.sort ?? null }, replace);
+  };
+  const changeInPanel = (patch: Partial<Filters> | null) => {
+    change(patch, editing.current);
     editing.current = true;
+  };
+  const search = (q: string) => {
+    if (q && q === phrase) return;
+    const personal = isPersonal(q);
+    go({ q: personal ? "" : q, filters: {}, sort: null });
+    setPhrase(personal ? q : "");
   };
   const turnPage = (page: number) => {
     go({ page });
@@ -122,9 +155,9 @@ export function Explore({ meta }: { meta: Meta | null }) {
   // Open to begin with where there is room for the sliders and the list together.
   const showWeights = weighing ?? (hydrated && student !== null && !mapped && window.matchMedia("(min-width: 768px)").matches);
   useEffect(() => {
-    const close = () => setSheet(false);
-    window.addEventListener("popstate", close);
-    return () => window.removeEventListener("popstate", close);
+    const onBack = () => { setSheet(false); setPhrase(""); };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
   }, []);
 
   const adjusted = CATEGORIES.some(({ key }) => (student?.weights?.[key] ?? DEFAULT_WEIGHTS[key]) !== DEFAULT_WEIGHTS[key]);
@@ -140,8 +173,9 @@ export function Explore({ meta }: { meta: Meta | null }) {
   const stepHref = (step: StepKey) => `/start?step=${step}&back=${encodeURIComponent(here)}`;
   const total = data?.total ?? null;
   const totalText = total === null ? "Colleges" : `${count(total)} ${total === 1 ? "college" : "colleges"}`;
-  const panel = { filters, onChange: patchFilters, student, meta, stepHref };
-  const ready = hydrated && !waiting;
+  const panel = { filters, onChange: changeInPanel, student, meta, stepHref };
+  // Safari 16 has no popovers, so its wide screens get the sheet that phones use.
+  const menus = !hydrated || "popover" in HTMLElement.prototype;
 
   return (
     <>
@@ -149,15 +183,16 @@ export function Explore({ meta }: { meta: Meta | null }) {
         <h1 className="text-3xl md:text-3xl lg:pt-2">Explore colleges</h1>
         <div>
           <SchoolSearch
-            size="lg" label="Search by name or describe what you want" placeholder="A college, or what you want" defaultValue={url.q}
-            onSearch={(q) => go({ q, filters: {}, sort: null })}
+            size="lg" label="Search by name or describe what you want" placeholder="A college, or what you want" defaultValue={phrase || url.q}
+            onSearch={search}
           />
-          <div role="status">{reading && url.q && <NotUsed reading={reading} />}</div>
+          <div role="status">{reading && <NotUsed reading={reading} />}</div>
+          {ready && reading && <OfferAnswers profile={reading.profile} student={student} onUse={() => results.current?.focus({ preventScroll: true })} />}
         </div>
       </div>
 
-      <div className="mt-5 hidden md:block"><FilterBar {...panel} onOpen={startEditing} /></div>
-      <div className="mt-4 flex gap-2 md:hidden">
+      <div className={cn("mt-5 hidden", menus && "md:block")}><FilterBar {...panel} onOpen={startEditing} /></div>
+      <div className={cn("mt-4 flex gap-2", menus && "md:hidden")}>
         <Button className="flex-1 px-3" onClick={() => { startEditing(); setSheet(true); }}>
           <ListFilter aria-hidden className="size-4" />Filters{chips.length > 0 && <span className="tabular-nums text-pen">{chips.length}<span className="sr-only"> on</span></span>}
         </Button>
@@ -169,7 +204,7 @@ export function Explore({ meta }: { meta: Meta | null }) {
         open={sheet} onClose={() => setSheet(false)} title="Filters"
         footer={
           <>
-            {chips.length > 0 && <Button variant="quiet" onClick={() => patchFilters(Object.fromEntries(Object.keys(filters).map((key) => [key, null])))}>Clear all</Button>}
+            {chips.length > 0 && <Button variant="quiet" onClick={() => changeInPanel(null)}>Clear all</Button>}
             <Button variant="primary" className="flex-1" onClick={() => setSheet(false)}>
               {total === null || needsZip ? "Show colleges" : total === 0 ? "No colleges match" : `Show ${totalText}`}
             </Button>
@@ -184,11 +219,11 @@ export function Explore({ meta }: { meta: Meta | null }) {
           {chips.map((chip) => (
             <li key={chip.id}>
               {chip.miles
-                ? <MilesChip chip={chip} onRemove={() => setFilters(chip.without)} onMiles={(miles) => setFilters(withFilters(filters, { [chip.miles!.key]: miles }))} />
-                : <RemovableChip onRemove={() => setFilters(chip.without)}>{chip.label}</RemovableChip>}
+                ? <MilesChip chip={chip} onRemove={() => change(chip.off)} onMiles={(miles) => change({ [chip.miles!.key]: miles })} />
+                : <RemovableChip onRemove={() => change(chip.off)}>{chip.label}</RemovableChip>}
             </li>
           ))}
-          {chips.length > 1 && <li><Button variant="quiet" size="sm" onClick={() => setFilters({})}>Clear all</Button></li>}
+          {chips.length > 1 && <li><Button variant="quiet" size="sm" onClick={() => change(null)}>Clear all</Button></li>}
         </ul>
       )}
 
@@ -199,7 +234,7 @@ export function Explore({ meta }: { meta: Meta | null }) {
 
       {ready && (student || showWeights) && (
         // On phones the open sliders stay put while the list scrolls under them, so the reordering can be seen.
-        <section ref={sliders} aria-labelledby="matters" className={cn("mt-5 scroll-mt-14 border-y border-rule bg-paper py-3", showWeights && "max-md:sticky max-md:top-14 max-md:z-20 max-md:-mx-4 max-md:px-4 max-md:pb-1")}>
+        <section ref={sliders} aria-labelledby="matters" className={cn("mt-5 scroll-mt-14 border-y border-rule bg-paper py-3", showWeights && "max-md:z-20 max-md:-mx-4 max-md:px-4 max-md:pb-1 max-md:[@media(min-height:500px)]:sticky max-md:[@media(min-height:500px)]:top-14")}>
           <div className="flex flex-wrap items-center justify-between gap-x-6">
             <h2 id="matters" className={cn("text-base md:text-base", !showWeights && "max-md:sr-only")}>What matters to you</h2>
             <Answers student={student} majorLabel={majorLabel} stepHref={stepHref} className={showWeights ? "max-md:hidden" : undefined} />
@@ -240,7 +275,7 @@ export function Explore({ meta }: { meta: Meta | null }) {
       {failed ? <SearchError error={null} onRetry={retryReading} />
         : error ? <SearchError error={error} onRetry={retry} />
         : !ready || !data ? mapped ? <MapSkeleton /> : <ResultsSkeleton />
-        : data.total === 0 ? <NothingFound chips={chips} request={request} onChoose={(chip) => setFilters(chip.without)} onClear={() => setFilters({})} />
+        : data.total === 0 ? <NothingFound chips={chips} request={request} onChoose={(chip) => change(chip.off)} onClear={() => change(null)} />
         : mapped ? data.points ? <CollegeMap points={data.points} total={data.total} home={data.home} student={viewer} /> : <MapSkeleton />
         : data.results.length === 0 ? <PastTheEnd onBack={() => turnPage(1)} loading={loading} />
         : (
@@ -259,15 +294,40 @@ export function Explore({ meta }: { meta: Meta | null }) {
 /* ---------- Pieces ---------- */
 
 /** Words in the phrase that did nothing. The ones that did are the chips. */
-function NotUsed({ reading }: { reading: InterpretResponse }) {
-  const skipped = reading.terms.filter((term) => term.label.startsWith(NOT_USED));
+function NotUsed({ reading: { terms, sort, profile } }: { reading: InterpretResponse }) {
+  // A score or income we can read has its own line, which offers to use it.
+  const offered = ({ text, label }: InterpretResponse["terms"][number]) =>
+    (/\bsat\b/i.test(text) ? profile.sat : /\bact\b/i.test(text) ? profile.act : label.includes("income") ? profile.income : null) != null;
+  const skipped = terms.filter((term) => term.label.startsWith(NOT_USED) && !offered(term));
   if (!skipped.length) return null;
   const why = (label: string) => (label.endsWith("did not understand this") ? "" : ` (${label.slice(NOT_USED.length)})`);
   return (
     <p className="mt-2 text-sm text-ink-soft">
       We didn’t use: {skipped.map((term) => term.text + why(term.label)).join(", ")}.
-      {skipped.length === reading.terms.length && !reading.sort && " So these are all the colleges. Try a name, a major, a state, or a price."}
+      {skipped.length === terms.length && !sort && " So these are all the colleges. Try a name, a major, a state, or a price."}
     </p>
+  );
+}
+
+/** What the phrase said about the student. It changes the ranking only if they add it to their answers. */
+function OfferAnswers({ profile, student, onUse }: { profile: InterpretResponse["profile"]; student: StudentProfile | null; onUse: () => void }) {
+  const fresh = (["sat", "act", "income"] as const).filter((key) => profile[key] != null && profile[key] !== student?.[key]);
+  if (!fresh.length) return null;
+  const pick = (from: Partial<StudentProfile> | null) => Object.fromEntries(fresh.map((key) => [key, from?.[key] ?? null])) as Partial<StudentProfile>;
+  const said = (["scores", "money"] as const).flatMap((step) => answersFor(step, pick(profile), String));
+  return (
+    <Button
+      variant="quiet" size="sm" className="-ml-3 mt-1 text-left text-pen"
+      onClick={() => {
+        const before = pick(student);
+        answer(pick(profile));
+        // This button is about to go, so the keyboard needs somewhere to be.
+        onUse();
+        toast("Added to your answers", { undo: () => answer(before) });
+      }}
+    >
+      Use {said.join(" and ").replace("Income", "income")} in my answers
+    </Button>
   );
 }
 
@@ -353,7 +413,7 @@ function NothingFound({ chips, request, onChoose, onClear }: { chips: Chip[]; re
   useEffect(() => {
     const controller = new AbortController();
     Promise.all(chips.slice(0, 8).map(async (chip) => {
-      const { total } = await searchSchools({ ...request, filters: chip.without, page: 1, page_size: 1, include_points: false }, { signal: controller.signal });
+      const { total } = await searchSchools({ ...request, filters: withFilters(request.filters ?? {}, chip.off), page: 1, page_size: 1, include_points: false }, { signal: controller.signal });
       return { chip, total };
     })).then(
       (all) => setFound(all.filter(({ total }) => total > 0).sort((a, b) => b.total - a.total).slice(0, 3)),

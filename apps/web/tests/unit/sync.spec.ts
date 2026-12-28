@@ -36,6 +36,26 @@ test("a removal sticks, unless the other device edited that school", () => {
   expect(ids(mergeWorkspaces(removeItem(base, 2), updateItem(base, 2, { notes: "keep" }), base))).toEqual([1, 2]);
 });
 
+test("clearing or shortening a note or letter sticks against an untouched copy", () => {
+  const saved = setOffer(updateItem(base, 1, { notes: "Dad lost his job. Ask about aid." }), 1, { grants: 5000 });
+  for (const notes of ["", "Ask about aid."]) {
+    const changed = setOffer(updateItem(saved, 1, { notes }), 1, null);
+    for (const merged of [mergeWorkspaces(changed, saved, saved), mergeWorkspaces(saved, changed, saved)]) {
+      expect(merged.list[0]).toMatchObject({ notes, offer: null });
+    }
+  }
+});
+
+test("clearing on one side does not throw away an edit made on the other", () => {
+  const saved = setOffer(updateItem(base, 1, { notes: "old" }), 1, { grants: 5000 });
+  const cleared = setOffer(updateItem(saved, 1, { notes: "" }), 1, null);
+  const edited = setOffer(updateItem(saved, 1, { notes: "old and new" }), 1, { grants: 6000 });
+  for (const merged of [mergeWorkspaces(cleared, edited, saved), mergeWorkspaces(edited, cleared, saved)]) {
+    expect(merged.list[0].notes).toBe("old and new");
+    expect(merged.list[0].offer?.grants).toBe(6000);
+  }
+});
+
 test("when both change the same field, this device wins, and unticking survives", () => {
   const ticked = setTask(base, 1, "fee", true);
   const merged = mergeWorkspaces(

@@ -51,6 +51,18 @@ function salaryFor(card: SchoolCard | undefined, profile: SchoolProfile | undefi
 
 const hasLetter = (item: ListItem) => item.offer !== null || item.status === "accepted" || item.status === "committed";
 
+const MAX_LOAN_RATE = 20;
+const MAX_COST_GROWTH = 15;
+
+/** A typed percentage, or the default with the reason. An empty box is the default and not a mistake. */
+function percentField(text: string, max: number, fallback: number) {
+  const value = Number(text);
+  const valid = text.trim() !== "" && value >= 0 && value <= max;
+  const used = valid ? value / 100 : fallback;
+  const shown = `${Number((used * 100).toFixed(2))}%`;
+  return { used, shown, error: valid || text.trim() === "" ? undefined : `Enter a number from 0 to ${max}, such as 6.5. We are using ${shown}.` };
+}
+
 export function Offers() {
   const hydrated = useHydrated();
   const { list, student, sync } = useWorkspace();
@@ -60,11 +72,9 @@ export function Offers() {
   const letters = list.filter(hasLetter);
   const { cards, profiles, error, retry } = useSchools(letters.map((item) => item.school_id), student);
 
-  const number = (text: string, fallback: number) => {
-    const value = Number(text);
-    return text.trim() !== "" && Number.isFinite(value) && value >= 0 && value <= 30 ? value / 100 : fallback;
-  };
-  const assumptions = { loan_rate: number(rate, FEDERAL_LOAN_RATE.rate), cost_growth: number(growth, DEFAULT_COST_GROWTH) };
+  const loanRate = percentField(rate, MAX_LOAN_RATE, FEDERAL_LOAN_RATE.rate);
+  const costGrowth = percentField(growth, MAX_COST_GROWTH, DEFAULT_COST_GROWTH);
+  const assumptions = { loan_rate: loanRate.used, cost_growth: costGrowth.used };
 
   const entries: Entry[] = letters.map((item) => {
     const profile = profiles[item.school_id];
@@ -151,7 +161,7 @@ export function Offers() {
 
           {complete.length > 0 && (
             <Results entries={complete} budget={student?.max_annual_cost ?? null}>
-              <Assumptions rate={rate} growth={growth} onRate={setRate} onGrowth={setGrowth} />
+              <Assumptions rate={rate} growth={growth} loanRate={loanRate} costGrowth={costGrowth} onRate={setRate} onGrowth={setGrowth} />
             </Results>
           )}
         </>
@@ -162,7 +172,7 @@ export function Offers() {
 
 const LINES: { key: Exclude<keyof Offer, "renewable_years">; label: string; hint: string }[] = [
   { key: "cost_of_attendance", label: "Cost of attendance, one year", hint: "Often called “Cost of Attendance” or “estimated budget”. Include housing and food." },
-  { key: "grants", label: "Grants and scholarships", hint: "Add them all: “Pell Grant”, “institutional grant”, “merit scholarship”, state grants." },
+  { key: "grants", label: "Grants and scholarships", hint: "Only money you never pay back, such as “Pell Grant” or “merit scholarship”. Leave out loans and work-study, even if the letter calls them aid." },
   { key: "work_study", label: "Work-study", hint: "Called “Federal Work-Study” or “student employment”." },
   { key: "federal_loans", label: "Federal student loans", hint: "“Direct Subsidized” and “Direct Unsubsidized” loans." },
   { key: "parent_loans", label: "Parent loans", hint: "Called “Parent PLUS” or “Direct PLUS”. The parent owes these." },
@@ -388,17 +398,20 @@ function Results({ entries, budget, children }: { entries: Entry[]; budget: numb
   );
 }
 
-function Assumptions({ rate, growth, onRate, onGrowth }: { rate: string; growth: string; onRate: (v: string) => void; onGrowth: (v: string) => void }) {
+function Assumptions({ rate, growth, loanRate, costGrowth, onRate, onGrowth }: {
+  rate: string; growth: string; loanRate: ReturnType<typeof percentField>; costGrowth: ReturnType<typeof percentField>;
+  onRate: (v: string) => void; onGrowth: (v: string) => void;
+}) {
   return (
     <div className="mt-10 border-t border-rule pt-6">
       <h3>What we assumed</h3>
       <div className="mt-3 grid max-w-xl gap-4 sm:grid-cols-2 print:hidden">
-        <Input label="Student loan interest, a year" suffix="%" inputMode="decimal" value={rate} onChange={(e) => onRate(e.target.value)} />
-        <Input label="Cost goes up each year by" suffix="%" inputMode="decimal" value={growth} onChange={(e) => onGrowth(e.target.value)} />
+        <Input label="Student loan interest, a year" suffix="%" inputMode="decimal" value={rate} error={loanRate.error} onChange={(e) => onRate(e.target.value)} />
+        <Input label="Cost goes up each year by" suffix="%" inputMode="decimal" value={growth} error={costGrowth.error} onChange={(e) => onGrowth(e.target.value)} />
       </div>
       <ul className="mt-3 max-w-prose list-disc space-y-1 pl-5 text-sm text-ink-soft">
         <li>
-          Interest of {rate || FEDERAL_LOAN_RATE.rate * 100}% and cost growth of {growth || DEFAULT_COST_GROWTH * 100}% a year. The starting rate is{" "}
+          Interest of {loanRate.shown} and cost growth of {costGrowth.shown} a year. The starting rate is{" "}
           {FEDERAL_LOAN_RATE.label} (<a className="link" href={FEDERAL_LOAN_RATE.source}>Department of Education</a>). Cost growth is our assumption, not a forecast.
         </li>
         <li>Grants stay the same in dollars and stop after the years you chose. The same loans are taken every year for four years.</li>

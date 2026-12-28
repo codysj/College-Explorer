@@ -54,3 +54,17 @@ def test_unknown_price_cannot_be_called_cheaper(corpus: Corpus) -> None:
     unpriced = next(s for s in corpus.schools if s.net_price is None)
     assert names(corpus, unpriced.id, "cheaper") == []
     assert similar_schools(corpus, 1, "overall", 6) is None
+
+
+def test_reasons_claim_a_likeness_only_where_there_is_one(corpus: Corpus) -> None:
+    generic = 0
+    for base in corpus.schools[::10]:
+        for school in similar_schools(corpus, base.id, "overall", 6).results:
+            other = corpus.by_id[school.school_id]
+            generic += school.reasons == ["Close on size, results, and subjects taken together"]
+            for reason in school.reasons:
+                if reason.startswith("Similar size"):
+                    assert 0.6 < other.undergraduates / base.undergraduates < 1.7, (base.name, other.name)
+                if reason.startswith("About as hard to get into"):
+                    assert abs(other.admits - base.admits) <= 0.10, (base.name, other.name)
+    assert generic, "some pairs are close overall and on nothing in particular"

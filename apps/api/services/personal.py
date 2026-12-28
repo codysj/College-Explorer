@@ -14,6 +14,10 @@ from services.corpus import INCOME_COLUMNS, Corpus, MajorResult, School
 LIKELY_RATE = 0.60
 REACH_RATE = 0.25
 EVERYONES_REACH_RATE = 0.15
+# Scores move a school between bands only so far. One that turns down most applicants is nobody's safe
+# choice, and one that admits nearly everyone is nobody's long shot.
+NEVER_LIKELY_RATE = 0.40
+NEVER_REACH_RATE = 0.80
 # Further below a school's 25th percentile than this moves the odds two bands instead of one.
 FAR_BELOW = {"SAT": 100, "ACT": 3}
 BANDS: tuple[ChanceBand, ...] = ("reach", "target", "likely")
@@ -125,8 +129,7 @@ def score_fit(school: School, sat: int | None, act: int | None) -> ScoreFit | No
         options.append(ScoreFit("SAT", sat, *sat_range))
     if act is not None and (act_range := school.act_range):
         options.append(ScoreFit("ACT", act, *act_range))
-    order = {"below": 0, "inside": 1, "above": 2}
-    return max(options, key=lambda option: order[option.position], default=None)
+    return max(options, key=lambda option: option.shift, default=None)
 
 
 def chance_band(school: School, sat: int | None, act: int | None) -> tuple[ChanceBand, ScoreFit | None]:
@@ -140,8 +143,11 @@ def chance_band(school: School, sat: int | None, act: int | None) -> tuple[Chanc
         return "reach", fit
     step = 0 if rate < REACH_RATE else 1 if rate < LIKELY_RATE else 2
     if fit is not None:
-        step += fit.shift
-    return BANDS[max(0, min(step, 2))], fit
+        # Where scores are optional, one far below the range costs no more than leaving it out would.
+        step += max(fit.shift, -1) if school.test_policy == "considered" else fit.shift
+    lowest = 1 if rate >= NEVER_REACH_RATE else 0
+    highest = 1 if rate < NEVER_LIKELY_RATE else 2
+    return BANDS[max(lowest, min(step, highest))], fit
 
 
 def explain_chance(school: School, personal: Personal, student: StudentProfile) -> str:
@@ -165,6 +171,8 @@ def explain_chance(school: School, personal: Personal, student: StudentProfile) 
     sentence = f"{admits}, and your {fit.test} of {fit.score} {where} its usual range ({fit.low} to {fit.high})"
     if fit.position == "below" and school.test_policy == "considered":
         return f"{sentence}, though you can apply without scores."
+    if fit.position == "above" and school.admission_rate < NEVER_LIKELY_RATE:
+        return f"{sentence}, but it turns down most people who apply."
     return f"{sentence}."
 
 

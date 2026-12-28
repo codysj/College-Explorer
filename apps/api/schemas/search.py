@@ -143,9 +143,25 @@ class SearchResponse(BaseModel):
     excluded_for_missing_data: int
 
 
+class InterpretRequest(BaseModel):
+    """In a body and never an address: people type their scores and income into the search box."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(min_length=1, max_length=200)
+
+
 class InterpretedTerm(BaseModel):
     text: str = Field(description="The words this came from.")
     label: str = Field(description="How we read them.")
+
+
+class InterpretedProfile(BaseModel):
+    """What the phrase says about the student. Never applied here: offer to save it."""
+
+    sat: int | None = None
+    act: int | None = None
+    income: IncomeBracket | None = None
 
 
 class InterpretResponse(BaseModel):
@@ -154,6 +170,7 @@ class InterpretResponse(BaseModel):
     query: str
     filters: SearchFilters
     sort: SortKey | None = None
+    profile: InterpretedProfile
     terms: list[InterpretedTerm]
 
 

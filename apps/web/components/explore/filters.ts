@@ -84,8 +84,8 @@ export function writeUrl({ q, filters, sort, page, view }: ExploreState): string
 export type Chip = {
   id: string;
   label: string;
-  /** The search without this chip. */
-  without: Filters;
+  /** The change that takes this chip off. */
+  off: Partial<Filters>;
   /** What a college has to publish to pass, for saying why some were left out. */
   needs?: string;
   /** Set on the two distance chips, whose radius can be changed in place. */
@@ -100,7 +100,7 @@ const SIZE_CHIP: Record<Size, string> = {
 export function chipsFor(filters: Filters, majorLabel: (slug: string) => string): Chip[] {
   const chips: Chip[] = [];
   const add = (id: string, label: string, off: Partial<Filters>, more: Partial<Chip> = {}) =>
-    chips.push({ id, label, without: withFilters(filters, off), ...more });
+    chips.push({ id, label, off, ...more });
   const each = <K extends keyof typeof LISTS>(key: K, label: (value: string) => string, needs?: string) => {
     const values = (filters[key] ?? []) as string[];
     values.forEach((value) =>
