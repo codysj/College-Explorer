@@ -21,7 +21,7 @@ export function WeightSliders({ hints, stepHref, className }: { hints?: boolean;
         return (
           <div key={key}>
             <ImportanceSlider label={CATEGORY_LABEL[key]} hint={hints ? hint : undefined} value={weights[key]} onChange={(value) => change(key, value)} />
-            {missing && <Link href={stepHref(missing.step)} className="link -mt-2 block w-fit py-1.5 text-xs">{missing.text}</Link>}
+            {missing && <Link href={stepHref(missing.step)} className="link -mb-1 -mt-3 block w-fit py-3 text-xs">{missing.text}</Link>}
           </div>
         );
       })}

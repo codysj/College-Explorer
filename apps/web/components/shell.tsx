@@ -100,8 +100,8 @@ function Badge({ count = 0, className }: { count?: number; className?: string })
 export function HeaderSearch() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  // The landing page is built around its own, larger search box.
-  if (pathname === "/") return null;
+  // These pages are built around their own, larger search box.
+  if (pathname === "/" || pathname === "/explore") return null;
   return (
     <>
       <SchoolSearch key={pathname} className="hidden w-full max-w-64 lg:block" />

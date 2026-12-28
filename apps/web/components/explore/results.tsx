@@ -131,7 +131,7 @@ function Row({ school, note, payText, payLabel, ranked }: { school: SchoolCard; 
           <BandBadge band={chance.band} />
           {school.admission_rate !== null && <p className="mt-0.5 text-xs text-ink-soft">Admits {percent(school.admission_rate)}</p>}
         </div>
-        {ranked && fit && <FitMark fit={fit} className="pt-0.5 lg:order-1" />}
+        {ranked && fit && <FitMark fit={fit} className="self-start pt-0.5 lg:order-1" />}
       </div>
 
       <div className="mt-1.5 flex flex-wrap gap-x-4 text-sm lg:contents">

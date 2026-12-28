@@ -137,7 +137,7 @@
   /* A highlighter stroke. One per view: docs/design.md. */
   .mark {
     padding: 0 0.12em;
-    margin: 0 -0.12em;
+    margin: 0 -0.04em;
     color: var(--on-marker);
     /* A degree off level, like a stroke made by hand. */
     background: linear-gradient(178.8deg, transparent 15%, var(--marker) 16% 90%, transparent 91%);

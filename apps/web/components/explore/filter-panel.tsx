@@ -50,7 +50,7 @@ export function MilesSelect({ value, label, max, onChange }: { value: number; la
         aria-label={label}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="cursor-pointer appearance-none rounded-sm border-b border-dashed border-pen bg-transparent py-1 pl-0.5 pr-4 font-semibold tabular-nums"
+        className="cursor-pointer appearance-none rounded-sm border-b border-dashed border-pen bg-transparent py-2 pl-0.5 pr-4 font-semibold tabular-nums"
       >
         {options.map((miles) => <option key={miles} value={miles}>{miles}</option>)}
       </select>

@@ -31,17 +31,18 @@ export function SaveButton({ school, size = "sm", compact, className }: Props) {
     toast(`Added ${school.name} to your list`, { undo: () => updateWorkspace((ws) => removeItem(ws, school.school_id)) });
   }
 
+  const text = saved ? "On your list" : "Add to list";
   return (
     <Button
       size={size}
       onClick={toggle}
-      aria-pressed={saved}
-      aria-label={`${school.name} on my list`}
-      title={saved ? "On your list" : "Add to list"}
+      // Starts with the visible words, so asking for them by voice works. They already say the state.
+      aria-label={`${text}: ${school.name}`}
+      title={text}
       className={cn(saved && "border-pen bg-pen-tint text-pen hover:border-pen", compact && "size-11 px-0 after:hidden", className)}
     >
       <Bookmark aria-hidden className={cn("size-4 shrink-0", saved && "fill-current")} />
-      {!compact && (saved ? "On your list" : "Add to list")}
+      {!compact && text}
     </Button>
   );
 }
